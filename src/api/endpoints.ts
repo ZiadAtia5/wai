@@ -64,7 +64,7 @@ const get = <T>(path: string) => send<T>("GET", path)
 
 const post = <T>(path: string, body?: unknown) => send<T>("POST", path, body)
 
-const put = <T>(path: string, body?: unknown) => send<T>("PUT", path, body)
+const put = <T>(path: string, body: unknown = {}) => send<T>("PUT", path, body)
 
 const del = <T>(path: string) => send<T>("DELETE", path)
 
@@ -195,6 +195,9 @@ export const teachersApi = {
 
   coursesMine: (query: PageQuery = {}) =>
     get<unknown>(`/teachers/me/courses${queryString(query)}`),
+
+  proposeSubject: (body: ApiObject) =>
+    post<unknown>("/teachers/me/subjects", body),
 
   createCourse: (body: ApiObject) =>
     post<unknown>("/teachers/me/courses", body),
