@@ -35,6 +35,7 @@ import { enrollmentStatus } from "../utils/courseEnrollments";
 import { useApiQuery } from "../hooks/useApiQuery";
 
 import type { NavigateFn } from "../types";
+import { LIST_PAGE_SIZE } from "../utils/pagination";
 
 type PublicRecord = Record<string, unknown>;
 
@@ -198,9 +199,9 @@ async function loadTeacherPlatform(
   const [teacherResponse, coursesResponse, enrollmentsResponse] =
     await Promise.all([
       teachersApi.byId(teacherId),
-      teachersApi.courses(teacherId, { page: 1, pageSize: 100 }),
+      teachersApi.courses(teacherId, { page: 1, pageSize: LIST_PAGE_SIZE }),
       shouldLoadEnrollments
-        ? studentsApi.enrollments({ page: 1, pageSize: 100 })
+        ? studentsApi.enrollments({ page: 1, pageSize: LIST_PAGE_SIZE })
         : Promise.resolve(undefined),
     ]);
 
@@ -215,7 +216,7 @@ async function loadTeacherPlatform(
           (_, index) =>
             teachersApi.courses(teacherId, {
               page: index + 2,
-              pageSize: 100,
+              pageSize: LIST_PAGE_SIZE,
             }),
         ),
       )
@@ -236,7 +237,7 @@ async function loadTeacherPlatform(
             studentsApi
               .enrollments({
                 page: index + 2,
-                pageSize: 100,
+                pageSize: LIST_PAGE_SIZE,
               })
               .then(recordsFrom),
         ),

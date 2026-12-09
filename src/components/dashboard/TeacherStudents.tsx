@@ -15,6 +15,7 @@ import StudentDetailDialog from "./StudentDetailDialog"
 import { getLoadingItemCount, Skeleton, SkeletonAvatar } from "../Skeleton"
 
 import { fieldLabels, formatValue } from "./StudentDetailsCard"
+import { LIST_PAGE_SIZE } from "../../utils/pagination";
 
 type DataRecord = Record<string, unknown>
 
@@ -66,12 +67,12 @@ async function loadAllEnrollmentRequests(): Promise<unknown[]> {
   const firstPage = await teachersApi.enrollmentRequests({
     page: 1,
 
-    pageSize: 500,
+    pageSize: LIST_PAGE_SIZE,
   })
 
   const pages = await Promise.all(
     Array.from({ length: pageCount(firstPage) - 1 }, (_, index) =>
-      teachersApi.enrollmentRequests({ page: index + 2, pageSize: 500 }),
+      teachersApi.enrollmentRequests({ page: index + 2, pageSize: LIST_PAGE_SIZE }),
     ),
   )
 

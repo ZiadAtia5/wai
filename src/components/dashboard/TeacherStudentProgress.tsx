@@ -33,12 +33,13 @@ import {
   type EnrollmentRow,
   type ProgressData,
 } from "./teacherStudentProgressData"
+import { LIST_PAGE_SIZE } from "../../utils/pagination";
 
 async function loadStudentProgress(): Promise<ProgressData> {
   const [coursesResult, enrollmentsResult] = await Promise.allSettled([
-    teachersApi.coursesMine({ page: 1, pageSize: 100 }),
+    teachersApi.coursesMine({ page: 1, pageSize: LIST_PAGE_SIZE }),
 
-    teachersApi.enrollmentRequests({ page: 1, pageSize: 500 }),
+    teachersApi.enrollmentRequests({ page: 1, pageSize: LIST_PAGE_SIZE }),
   ])
 
   if (coursesResult.status === "rejected") throw coursesResult.reason
@@ -59,7 +60,7 @@ async function loadStudentProgress(): Promise<ProgressData> {
 
   const otherPages = await Promise.all(
     Array.from({ length: coursePageCount - 1 }, (_, index) =>
-      teachersApi.coursesMine({ page: index + 2, pageSize: 100 }),
+      teachersApi.coursesMine({ page: index + 2, pageSize: LIST_PAGE_SIZE }),
     ),
   )
 
@@ -90,7 +91,7 @@ async function loadStudentProgress(): Promise<ProgressData> {
             teachersApi.enrollmentRequests({
               page: index + 2,
 
-              pageSize: 500,
+              pageSize: LIST_PAGE_SIZE,
             }),
           ),
         )

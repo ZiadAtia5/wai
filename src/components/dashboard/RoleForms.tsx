@@ -3,6 +3,11 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { getAcademicYears, type AcademicYearResponse } from "../../api/catalog"
 
 import {
+  academicYearLabel,
+  useAcademicYears,
+} from "../../hooks/useAcademicYears"
+
+import {
   BookOpen,
   ChevronDown,
   ClipboardCheck,
@@ -1045,6 +1050,8 @@ export default function RoleForms({
   const [isCourseFree, setIsCourseFree] = useState(false)
 
   const [busy, setBusy] = useState(false)
+
+  const academicYearsList = useAcademicYears()
 
   const [coverCrop, setCoverCrop] = useState<{
     courseId: string
@@ -2765,27 +2772,59 @@ export default function RoleForms({
                               variant: "danger",
 
                               confirmText: "حذف نهائي",
-
-                              onConfirm: async () => {
-                                const saved = await mutate(async () => {
-                                  if (isPublished) {
-                                    await teachersApi.unpublishCourse(id)
-
-                                    setPublishedOverrides((current) => ({
-                                      ...current,
-
-                                      [id]: false,
-                                    }))
-                                  }
-
-                                  await teachersApi.deleteCourse(id)
-                                }, "تم حذف الدورة نهائياً.")
-
-                                if (!saved) throw new Error("تعذر حذف الدورة.")
-                              },
                             })
 
                             if (!confirmed) return
+
+                            setBusy(true)
+
+                            onFeedback("")
+
+                            try {
+                              await teachersApi.deleteCourse(id)
+                            } catch (cause) {
+                              setBusy(false)
+
+                              const message =
+                                cause instanceof Error && cause.message
+                                  ? cause.message
+                                  : "تعذر حذف الدورة."
+
+                              // The course still has student records: the API
+                              // asks for ?force=true and deletes them with it.
+                              const needsForce =
+                                cause instanceof ApiError &&
+                                (cause.status === 409 ||
+                                  /force=true/i.test(message))
+
+                              if (!needsForce) {
+                                onFeedback(message)
+
+                                return
+                              }
+
+                              const forced = await confirm({
+                                title: "حذف الدورة مع سجلات الطلاب؟",
+
+                                message: `${message}\n\nسيتم حذف محاولات الطلاب واشتراكاتهم في هذه الدورة نهائيًا، ولا يمكن التراجع عن ذلك.`,
+
+                                variant: "danger",
+
+                                confirmText: "حذف نهائي مع السجلات",
+
+                                onConfirm: async () => {
+                                  await teachersApi.deleteCourse(id, true)
+                                },
+                              })
+
+                              if (!forced) return
+                            } finally {
+                              setBusy(false)
+                            }
+
+                            onFeedback("تم حذف الدورة نهائياً.")
+
+                            onSaved()
 
                             setDeletedCourseIds((current) => {
                               const next = new Set(current)
@@ -4017,10 +4056,13 @@ export default function RoleForms({
                 </span>
               </div>
               <div className="w-full rounded-2xl bg-[#f3f8f5] px-4 py-3 text-sm font-medium text-ink-muted sm:w-auto">
-                {String(
-                  record.academicYearName ??
-                    (isTeacher ? "ملف المعلم" : "الملف الدراسي"),
-                )}
+                {isTeacher
+                  ? "ملف المعلم"
+                  : (academicYearLabel(
+                      record.academicYear,
+                      academicYearsList,
+                    ) ??
+                    String(record.academicYearName ?? "الملف الدراسي"))}
               </div>
               <button
                 type="button"
@@ -4042,10 +4084,11 @@ export default function RoleForms({
 
                 isTeacher
                   ? (record.specialization ?? record.subject ?? "غير محدد")
-                  : (record.academicYearName ??
-                    academicYearRecord.arabicName ??
-                    studentAcademicYear ??
-                    "غير محدد"),
+                  : (academicYearLabel(
+                      record.academicYear,
+                      academicYearsList,
+                    ) ??
+                    String(record.academicYearName ?? "غير محدد")),
               ],
 
               [
@@ -4280,15 +4323,17 @@ export default function RoleForms({
                 </button>
               </div>
             </form>
-            <ProfileImageEditor
-              role={isTeacher ? "teacher" : "student"}
-              name={profileName}
-              imageUrl={profileImage}
-              busy={busy}
-              onFeedback={onFeedback}
-              onImageChange={setProfileImageOverride}
-              onSaved={onSaved}
-            />
+            {isTeacher && (
+              <ProfileImageEditor
+                role="teacher"
+                name={profileName}
+                imageUrl={profileImage}
+                busy={busy}
+                onFeedback={onFeedback}
+                onImageChange={setProfileImageOverride}
+                onSaved={onSaved}
+              />
+            )}
           </section>
         )}
       </div>

@@ -33,6 +33,7 @@ import {
   readPendingEnrollments,
   rememberPendingEnrollment,
 } from "../../utils/pendingEnrollments"
+import { LIST_PAGE_SIZE } from "../../utils/pagination";
 
 type CourseRecord = Record<string, unknown>
 
@@ -420,7 +421,7 @@ export default function CourseEnrollmentContactDialog({
 
     studentsApi
 
-      .enrollments({ page: 1, pageSize: 100 })
+      .enrollments({ page: 1, pageSize: LIST_PAGE_SIZE })
 
       .then((response) => {
         if (!active) return
@@ -595,7 +596,7 @@ export default function CourseEnrollmentContactDialog({
 
     try {
       const currentEnrollments = unwrap(
-        await studentsApi.enrollments({ page: 1, pageSize: 100 }),
+        await studentsApi.enrollments({ page: 1, pageSize: LIST_PAGE_SIZE }),
       )
 
       const root = asRecord(currentEnrollments)
@@ -735,7 +736,7 @@ export default function CourseEnrollmentContactDialog({
         const response = await studentsApi.enrollments({
           page: 1,
 
-          pageSize: 100,
+          pageSize: LIST_PAGE_SIZE,
         })
 
         id = pendingEnrollmentRequestId(response, String(courseId)) ?? ""

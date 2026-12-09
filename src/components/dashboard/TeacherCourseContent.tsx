@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react"
+import { useEffect, useRef, useState, type FormEvent } from "react"
 import { createPortal } from "react-dom"
 
 import {
@@ -20,6 +20,8 @@ import {
 import { ApiError, resolveApiAssetUrl } from "../../api/client"
 
 import { useConfirmation } from "../ConfirmationProvider"
+
+import { QUESTION_TYPE_OPTIONS, questionTypeLabel } from "../../utils/questionTypes"
 
 import { quizzesApi, teachersApi } from "../../api/endpoints"
 
@@ -143,6 +145,8 @@ export default function TeacherCourseContent({
 
   const [busy, setBusy] = useState(false)
 
+  const lastMutationError = useRef("")
+
   const [videoUploadProgress, setVideoUploadProgress] = useState<number | null>(
     null,
   )
@@ -254,7 +258,14 @@ export default function TeacherCourseContent({
 
       return true
     } catch (cause) {
-      onFeedback(cause instanceof Error ? cause.message : "تعذر حفظ التغييرات.")
+      const reason =
+        cause instanceof Error && cause.message.trim()
+          ? cause.message
+          : "تعذر حفظ التغييرات."
+
+      lastMutationError.current = reason
+
+      onFeedback(reason)
 
       return false
     } finally {
@@ -297,7 +308,7 @@ export default function TeacherCourseContent({
           onSuccess,
         )
 
-        if (!saved) throw new Error("تعذر إتمام العملية.")
+        if (!saved) throw new Error(lastMutationError.current || "تعذر إتمام العملية.")
       },
     })
   }
@@ -2423,8 +2434,8 @@ export default function TeacherCourseContent({
                                                           {String(
                                                             question.text,
                                                           )}{" "}
-                                                          · النوع{" "}
-                                                          {String(
+                                                          ·{" "}
+                                                          {questionTypeLabel(
                                                             question.type,
                                                           )}{" "}
                                                           ·{" "}
@@ -2638,15 +2649,22 @@ export default function TeacherCourseContent({
                                                                 control
                                                               }
                                                             >
-                                                              <option value="0">
-                                                                رمز النوع 0
-                                                              </option>
-                                                              <option value="1">
-                                                                رمز النوع 1
-                                                              </option>
-                                                              <option value="2">
-                                                                رمز النوع 2
-                                                              </option>
+                                                              {QUESTION_TYPE_OPTIONS.map(
+                                                                (option) => (
+                                                                  <option
+                                                                    key={
+                                                                      option.value
+                                                                    }
+                                                                    value={
+                                                                      option.value
+                                                                    }
+                                                                  >
+                                                                    {
+                                                                      option.label
+                                                                    }
+                                                                  </option>
+                                                                ),
+                                                              )}
                                                             </select>
                                                           </label>
                                                           <label
@@ -2983,22 +3001,23 @@ export default function TeacherCourseContent({
                                                   />
                                                 </label>
                                                 <label className={field}>
-                                                  نوع السؤال حسب رمز الـAPI
+                                                  نوع السؤال
                                                   <select
                                                     name="type"
                                                     required
                                                     defaultValue="0"
                                                     className={control}
                                                   >
-                                                    <option value="0">
-                                                      رمز النوع 0
-                                                    </option>
-                                                    <option value="1">
-                                                      رمز النوع 1
-                                                    </option>
-                                                    <option value="2">
-                                                      رمز النوع 2
-                                                    </option>
+                                                    {QUESTION_TYPE_OPTIONS.map(
+                                                      (option) => (
+                                                        <option
+                                                          key={option.value}
+                                                          value={option.value}
+                                                        >
+                                                          {option.label}
+                                                        </option>
+                                                      ),
+                                                    )}
                                                   </select>
                                                 </label>
                                                 <label className={field}>

@@ -90,6 +90,10 @@ import NotificationDialog from "../components/dashboard/NotificationDialog"
 
 import AdminSubscriptions from "../components/dashboard/AdminSubscriptions"
 
+import ChangePasswordSection from "../components/dashboard/ChangePasswordSection"
+
+import SubjectProposals from "../components/dashboard/SubjectProposals"
+
 import {
   AnimatedBar,
   AnimatedNumber,
@@ -98,6 +102,12 @@ import {
 import { mockTeacherEnrollmentRequests } from "../mocks/teacherEnrollmentRequests"
 
 import { notifyError, notifySuccess } from "../utils/notifications"
+
+import { LIST_PAGE_SIZE, fetchAllPages, readApiPaging } from "../utils/pagination"
+
+import { academicYearLabel, useAcademicYears } from "../hooks/useAcademicYears"
+
+import { enrollmentStatus as courseEnrollmentStatus } from "../utils/courseEnrollments"
 
 import { useApiQuery } from "../hooks/useApiQuery"
 
@@ -124,48 +134,12 @@ async function loadAllPagedCourses(
 
   query: PageQuery,
 ): Promise<unknown> {
-  const pageSize = 100
-
-  const firstPage = await load({ ...query, page: 1, pageSize })
-
-  const firstResponse = unwrapApiResponse(firstPage)
-
-  const paging =
-    isRecord(firstResponse) && isRecord(firstResponse.pagination)
-      ? firstResponse.pagination
-      : firstResponse
-
-  const explicitPages = isRecord(paging)
-    ? Number(paging.totalPages ?? paging.pageCount)
-    : Number.NaN
-
-  const totalCount = isRecord(paging)
-    ? Number(paging.totalCount ?? paging.totalItems)
-    : Number.NaN
-
-  const responsePageSize =
-    isRecord(paging) && Number.isFinite(Number(paging.pageSize))
-      ? Number(paging.pageSize)
-      : Number.NaN
-
-  const actualPageSize = responsePageSize > 0 ? responsePageSize : pageSize
-
-  const totalPages =
-    Number.isInteger(explicitPages) && explicitPages > 0
-      ? explicitPages
-      : Number.isFinite(totalCount) && totalCount > 0
-        ? Math.ceil(totalCount / actualPageSize)
-        : 1
-
-  const remainingPages = await Promise.all(
-    Array.from({ length: totalPages - 1 }, (_, index) =>
-      load({ ...query, page: index + 2, pageSize }),
-    ),
+  const rows = await fetchAllPages(
+    (paging) => load(paging as PageQuery),
+    query,
   )
 
-  return {
-    items: [firstPage, ...remainingPages].flatMap(getRecords),
-  }
+  return { items: rows }
 }
 
 async function loadAllAdminTeachers(query: PageQuery): Promise<unknown> {
@@ -209,7 +183,7 @@ function getSections(
 
         label: "الدورات",
 
-        load: () => loadAllPagedCourses(adminApi.courses, query),
+        load: () => adminApi.courses(query),
       },
 
       {
@@ -260,7 +234,23 @@ function getSections(
         load: () => enrollmentsApi.adminList(query),
       },
 
+      {
+        key: "subject-proposals",
+
+        label: "المواد المقترحة",
+
+        load: () => adminApi.subjects(),
+      },
+
       { key: "notifications", label: "الإشعارات", load: notificationsApi.list },
+
+      {
+        key: "change-password",
+
+        label: "تغيير كلمة المرور",
+
+        load: async () => null,
+      },
     ]
   }
 
@@ -315,7 +305,7 @@ function getSections(
         load: () =>
           enrollmentPreview
             ? Promise.resolve({ items: [] })
-            : loadAllPagedCourses(teachersApi.coursesMine, query),
+            : teachersApi.coursesMine(query),
       },
 
       {
@@ -339,7 +329,7 @@ function getSections(
           const [requestsResult, coursesResult] = await Promise.allSettled([
             teachersApi.enrollmentRequests(query),
 
-            teachersApi.coursesMine({ page: 1, pageSize: 100 }),
+            teachersApi.coursesMine({ page: 1, pageSize: LIST_PAGE_SIZE }),
           ])
 
           if (requestsResult.status === "rejected") throw requestsResult.reason
@@ -354,6 +344,14 @@ function getSections(
       },
 
       { key: "notifications", label: "الإشعارات", load: notificationsApi.list },
+
+      {
+        key: "change-password",
+
+        label: "تغيير كلمة المرور",
+
+        load: async () => null,
+      },
     ]
   }
 
@@ -367,7 +365,9 @@ function getSections(
         const [profileResult, enrollmentsResult] = await Promise.allSettled([
           studentsApi.me(),
 
-          studentsApi.enrollments({ page: 1, pageSize: 4 }),
+          fetchAllPages((paging) =>
+            studentsApi.enrollments(paging as PageQuery),
+          ),
         ])
 
         if (profileResult.status === "rejected") throw profileResult.reason
@@ -377,7 +377,7 @@ function getSections(
 
           enrollments:
             enrollmentsResult.status === "fulfilled"
-              ? unwrapApiResponse(enrollmentsResult.value)
+              ? { items: enrollmentsResult.value }
               : [],
 
           enrollmentsError:
@@ -401,6 +401,14 @@ function getSections(
     },
 
     { key: "notifications", label: "الإشعارات", load: notificationsApi.list },
+
+    {
+      key: "change-password",
+
+      label: "تغيير كلمة المرور",
+
+      load: async () => null,
+    },
   ]
 }
 
@@ -990,13 +998,9 @@ export default function DashboardPage({ navigate }: { navigate: NavigateFn }) {
   )
 
   const query: PageQuery = {
-    page:
-      activeKey === "courses" &&
-      (role.includes("admin") || role.includes("teacher"))
-        ? 1
-        : page,
+    page,
 
-    pageSize: activeKey === "courses" ? 3 : 12,
+    pageSize: LIST_PAGE_SIZE,
 
     ...(search ? { search } : {}),
   }
@@ -1456,9 +1460,11 @@ export default function DashboardPage({ navigate }: { navigate: NavigateFn }) {
 
   const studentOverviewCourses = getEnrollmentRecords(
     studentOverview?.enrollments,
-  ).slice(0, 4)
+  )
 
-  const studentEnrollmentTotal = studentOverviewCourses.length
+  const studentEnrollmentTotal = studentOverviewCourses.filter(
+    (enrollment) => courseEnrollmentStatus(enrollment) === "approved",
+  ).length
 
   const paginationData =
     role.includes("teacher") &&
@@ -1468,29 +1474,25 @@ export default function DashboardPage({ navigate }: { navigate: NavigateFn }) {
       ? responseData.requests
       : responseData
 
-  const pagination = isAdminCourseSection
-    ? {
-        page,
+  const apiPaging = readApiPaging(paginationData)
 
-        totalPages: Math.max(1, Math.ceil(displayedRecords.length / 3)),
-      }
-    : isRecord(paginationData) && typeof paginationData.totalPages === "number"
-      ? { page: paginationData.page, totalPages: paginationData.totalPages }
-      : null
+  const pagination = apiPaging
+    ? { page: apiPaging.page, totalPages: apiPaging.totalPages }
+    : null
 
-  const visibleRecords = isAdminCourseSection
-    ? displayedRecords.slice((page - 1) * 3, page * 3)
-    : displayedRecords
+  const visibleRecords = displayedRecords
 
   useEffect(() => {
     if (!isAdminCourseSection) return
 
-    const lastPage = Math.max(1, Math.ceil(displayedRecords.length / 3))
+    const lastPage = Math.max(1, apiPaging?.totalPages ?? 1)
 
     if (page > lastPage) setPage(lastPage)
-  }, [displayedRecords.length, isAdminCourseSection, page])
+  }, [apiPaging?.totalPages, isAdminCourseSection, page])
 
   const showGenericRecords =
+    activeKey !== "change-password" &&
+    activeKey !== "subject-proposals" &&
     !(role.includes("admin") && activeKey === "stats") &&
     !(role.includes("admin") && activeKey === "teachers") &&
     !(role.includes("admin") && activeKey === "subscriptions") &&
@@ -1722,6 +1724,43 @@ export default function DashboardPage({ navigate }: { navigate: NavigateFn }) {
     } catch (cause) {
       setActionFeedback(
         cause instanceof Error ? cause.message : "تعذر حذف الإشعارات.",
+      )
+    } finally {
+      setActionLoading(null)
+    }
+  }
+
+  async function handleDeleteReadNotifications() {
+    const confirmed = await confirm({
+      title: "حذف الإشعارات المقروءة؟",
+
+      message:
+        "سيتم حذف الإشعارات التي قرأتها فقط، وتبقى الإشعارات غير المقروءة كما هي.",
+
+      variant: "danger",
+
+      confirmText: "حذف المقروء",
+
+      onConfirm: async () => {
+        await notificationsApi.removeRead()
+      },
+    })
+
+    if (!confirmed) return
+
+    setActionFeedback("")
+
+    setActionLoading("delete-read-notifications")
+
+    try {
+      setActionFeedback("تم حذف الإشعارات المقروءة.")
+
+      setReloadKey((key) => key + 1)
+
+      setNotificationReloadKey((key) => key + 1)
+    } catch (cause) {
+      setActionFeedback(
+        cause instanceof Error ? cause.message : "تعذر حذف الإشعارات المقروءة.",
       )
     } finally {
       setActionLoading(null)
@@ -2040,9 +2079,13 @@ export default function DashboardPage({ navigate }: { navigate: NavigateFn }) {
 
     subjects: "المواد الدراسية",
 
+    "subject-proposals": "المواد المقترحة",
+
     enrollments: "طلبات الالتحاق",
 
     notifications: "الإشعارات",
+
+    "change-password": "تغيير كلمة المرور",
   }
 
   return (
@@ -2358,6 +2401,17 @@ export default function DashboardPage({ navigate }: { navigate: NavigateFn }) {
                       className="grid size-10 place-items-center rounded-xl border border-red-200 bg-red-50 text-red-700 transition hover:bg-red-100 disabled:opacity-50"
                     >
                       <Trash2 size={16} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleDeleteReadNotifications()}
+                      disabled={actionLoading === "delete-read-notifications"}
+                      aria-label="حذف الإشعارات المقروءة"
+                      title="حذف المقروء"
+                      className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-stroke bg-white px-3 text-xs font-bold text-ink-muted transition hover:bg-canvas hover:text-ink disabled:opacity-50"
+                    >
+                      <Trash2 size={15} />
+                      حذف المقروء
                     </button>
                   </>
                 )}
@@ -2750,30 +2804,18 @@ export default function DashboardPage({ navigate }: { navigate: NavigateFn }) {
                       </p>
                     )}
                     {(() => {
+                      // The API sends the enrollment status as a number:
+                      // 0 pending, 1 approved, 3 completed.
                       const pendingCount = studentOverviewCourses.filter(
                         (enrollment) =>
-                          enrollment.isApproved === false ||
-                          /pending|await|review/i.test(
-                            String(
-                              enrollment.status ??
-                                enrollment.enrollmentStatus ??
-                                "",
-                            ),
-                          ),
+                          courseEnrollmentStatus(enrollment) === "pending",
                       ).length
 
                       const progressValues = studentOverviewCourses
 
                         .filter(
                           (enrollment) =>
-                            enrollment.isApproved !== false &&
-                            !/pending|await|review|reject|declin|cancel/i.test(
-                              String(
-                                enrollment.status ??
-                                  enrollment.enrollmentStatus ??
-                                  "",
-                              ),
-                            ),
+                            courseEnrollmentStatus(enrollment) === "approved",
                         )
 
                         .map(enrollmentProgressPercent)
@@ -2795,7 +2837,7 @@ export default function DashboardPage({ navigate }: { navigate: NavigateFn }) {
                           <dl className="grid gap-3 sm:grid-cols-3">
                             {[
                               {
-                                label: "دورات نشطة · المعروض",
+                                label: "دورات نشطة",
 
                                 value: studentEnrollmentTotal,
 
@@ -2803,7 +2845,7 @@ export default function DashboardPage({ navigate }: { navigate: NavigateFn }) {
                               },
 
                               {
-                                label: "بانتظار الموافقة · المعروض",
+                                label: "بانتظار الموافقة",
 
                                 value: pendingCount,
 
@@ -2811,7 +2853,7 @@ export default function DashboardPage({ navigate }: { navigate: NavigateFn }) {
                               },
 
                               {
-                                label: "متوسط التقدم · المعروض",
+                                label: "متوسط التقدم",
 
                                 value: `${averageProgress}%`,
 
@@ -3135,6 +3177,16 @@ export default function DashboardPage({ navigate }: { navigate: NavigateFn }) {
                 focusCourseId={focusStudentCourseId}
                 onFocusCourseHandled={clearFocusedStudentCourse}
               />
+              {activeKey === "change-password" && <ChangePasswordSection />}
+              {role.includes("admin") && activeKey === "subject-proposals" && (
+                <SubjectProposals
+                  data={data}
+                  loading={loading}
+                  error={error}
+                  onRetry={() => setReloadKey((key) => key + 1)}
+                  onApproved={() => setReloadKey((key) => key + 1)}
+                />
+              )}
               {role.includes("admin") && activeKey === "subjects" && (
                 <form
                   ref={subjectEditorRef}

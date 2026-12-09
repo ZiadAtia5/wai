@@ -17,6 +17,9 @@ import { motion, useReducedMotion } from "framer-motion";
 import { getAuthToken, resolveApiImageUrl } from "../../../api/client";
 
 import { getPublicCourses } from "../../../api/catalog";
+
+import { academicYearLabel, useAcademicYears } from "../../../hooks/useAcademicYears";
+
 import { studentsApi } from "../../../api/endpoints";
 
 import CourseEnrollmentContactDialog from "../../../components/dashboard/CourseEnrollmentContactDialog";
@@ -71,6 +74,8 @@ export default function FeaturedCoursesSection({
   navigate: NavigateFn;
 }) {
   const [page, setPage] = useState(1);
+
+  const years = useAcademicYears();
 
   const [courses, setCourses] = useState<Record<string, unknown>[]>([]);
 
@@ -377,7 +382,7 @@ export default function FeaturedCoursesSection({
                         {course.academicYear != null &&
                           course.academicYear !== "" && (
                             <span className="inline-flex shrink-0 items-center rounded-full border border-white/15 bg-black/40 px-2.5 py-1 text-[10px] font-semibold text-white/90 shadow-sm backdrop-blur-md sm:px-3 sm:text-[11px]">
-                              {String(course.academicYear)}
+                              {academicYearLabel(course.academicYear, years)}
                             </span>
                           )}
                       </div>
