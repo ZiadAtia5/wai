@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react"
 
 import { Maximize, Minimize } from "lucide-react"
 
+import { resolveApiAssetUrl } from "../../api/client"
+
 type VideoRecord = Record<string, unknown>
 
 function asRecord(value: unknown): VideoRecord {
@@ -75,9 +77,7 @@ function safeMediaUrl(value: unknown): string | null {
   if (typeof value !== "string" || !value.trim()) return null
 
   try {
-    const base = import.meta.env.VITE_API_BASE_URL || window.location.origin
-
-    const url = new URL(value.trim(), base)
+    const url = new URL(resolveApiAssetUrl(value))
 
     if (url.protocol !== "https:") return null
 
@@ -112,15 +112,30 @@ export default function LessonVideoPlayer({
 }) {
   const video = asRecord(value)
 
-  const streamtapeUrl = streamtapeEmbedUrl(video.videoUrl)
+  const videoUrl =
+    video.videoUrl ??
+    video.streamUrl ??
+    video.fileUrl ??
+    video.publicUrl ??
+    video.storageUrl ??
+    video.url ??
+    video.path
+
+  const providerVideoId =
+    video.providerVideoId ??
+    video.youTubeVideoId ??
+    video.youtubeVideoId ??
+    video.youtubeId
+
+  const streamtapeUrl = streamtapeEmbedUrl(videoUrl)
 
   const youtubeId = streamtapeUrl
     ? null
-    : (youtubeVideoId(video.providerVideoId) ?? youtubeVideoId(video.videoUrl))
+    : (youtubeVideoId(providerVideoId) ?? youtubeVideoId(videoUrl))
 
   const src = youtubeId
     ? `https://www.youtube-nocookie.com/embed/${youtubeId}?rel=0&playsinline=1&controls=1&fs=1`
-    : (streamtapeUrl ?? safeMediaUrl(video.videoUrl))
+    : (streamtapeUrl ?? safeMediaUrl(videoUrl))
 
   const embeddedVideo = Boolean(youtubeId || streamtapeUrl)
 
@@ -148,6 +163,7 @@ export default function LessonVideoPlayer({
     }
 
     window.addEventListener("keydown", closeFallback)
+
     return () => window.removeEventListener("keydown", closeFallback)
   }, [isFullscreen])
 
@@ -158,6 +174,7 @@ export default function LessonVideoPlayer({
 
     if (isFullscreen && !document.fullscreenElement) {
       setIsFullscreen(false)
+
       return
     }
 

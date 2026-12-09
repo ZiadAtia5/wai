@@ -22,7 +22,6 @@ export default function LandingHeroSection({
   loading,
 }: {
   navigate: NavigateFn;
-
   data?: LandingCatalogSummary;
   loading: boolean;
 }) {

@@ -79,3 +79,16 @@ export function enrollmentRecords(value: unknown): EnrollmentRecord[] {
 
   return [];
 }
+
+export function pendingEnrollmentRequestId(
+  value: unknown,
+  courseId: string,
+): string | null {
+  const enrollment = enrollmentRecords(value).find(
+    (item) =>
+      enrollmentCourseId(item) === courseId &&
+      enrollmentStatus(item) === "pending",
+  );
+
+  return enrollment ? enrollmentRequestId(enrollment) : null;
+}

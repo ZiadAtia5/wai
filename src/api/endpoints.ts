@@ -1,4 +1,4 @@
-import { apiRequest } from "./client"
+import { ApiError, apiRequest, uploadToSignedUrl } from "./client"
 
 export type ApiObject = Record<string, unknown>
 
@@ -64,7 +64,16 @@ const get = <T>(path: string) => send<T>("GET", path)
 
 const post = <T>(path: string, body?: unknown) => send<T>("POST", path, body)
 
-const put = <T>(path: string, body: unknown = {}) => send<T>("PUT", path, body)
+const postWithoutAuth = <T>(path: string, body: unknown) =>
+  apiRequest<T>(path, {
+    method: "POST",
+
+    body: JSON.stringify(body),
+
+    skipAuth: true,
+  })
+
+const put = <T>(path: string, body?: unknown) => send<T>("PUT", path, body)
 
 const del = <T>(path: string) => send<T>("DELETE", path)
 
@@ -72,9 +81,9 @@ const idPath = (id: string | number) => encodeURIComponent(String(id))
 
 export const authApi = {
   registerStudent: (body: ApiObject) =>
-    post<unknown>("/auth/register/student", body),
+    postWithoutAuth<unknown>("/auth/register/student", body),
 
-  login: (body: ApiObject) => post<unknown>("/auth/login", body),
+  login: (body: ApiObject) => postWithoutAuth<unknown>("/auth/login", body),
 }
 
 export const adminApi = {
@@ -176,6 +185,7 @@ export const teachersApi = {
   publicById: (id: string | number) =>
     apiRequest<unknown>(`/teachers/${idPath(id)}`, {
       method: "GET",
+
       skipAuth: true,
     }),
 
@@ -256,7 +266,120 @@ export const teachersApi = {
   reorderLessons: (moduleId: string | number, body: ApiObject) =>
     put<void>(`/teachers/me/modules/${idPath(moduleId)}/lessons/reorder`, body),
 
-  uploadLessonVideo: (lessonId: string | number, file: File) =>
+  uploadLessonVideo: async (
+    lessonId: string | number,
+    file: File,
+    onProgress?: (percent: number | null) => void,
+  ) => {
+    const path = `/teachers/me/lessons/${idPath(lessonId)}/video`
+    const extension = file.name.split(".").pop()?.toLowerCase()
+    const inferredContentType: Record<string, string> = {
+      mp4: "video/mp4",
+      m4v: "video/mp4",
+      webm: "video/webm",
+      mov: "video/quicktime",
+      avi: "video/x-msvideo",
+      mkv: "video/x-matroska",
+    }
+    const browserContentType = file.type.trim().toLowerCase()
+    const contentType = browserContentType.startsWith("video/")
+      ? browserContentType
+      : (inferredContentType[extension ?? ""] ??
+        (browserContentType && browserContentType !== "application/octet-stream"
+          ? browserContentType
+          : "application/octet-stream"))
+    const directUpload = async () => {
+      onProgress?.(null)
+      const uploaded = await upload<unknown>(path, file)
+      onProgress?.(100)
+      return uploaded
+    }
+
+    let response: unknown
+    try {
+      response = await post<unknown>(`${path}/upload-url`, {
+        fileName: file.name,
+        contentType,
+        sizeBytes: file.size,
+      })
+    } catch (cause) {
+      if (
+        cause instanceof ApiError &&
+        [404, 405, 501].includes(cause.status ?? 0)
+      ) {
+        return directUpload()
+      }
+      throw cause
+    }
+    const root =
+      typeof response === "object" && response !== null
+        ? response as ApiObject
+        : {}
+    const data =
+      typeof root.data === "object" && root.data !== null
+        ? root.data as ApiObject
+        : root
+    const uploadInfo =
+      typeof data.upload === "object" && data.upload !== null
+        ? data.upload as ApiObject
+        : data
+    const signedUrl = uploadInfo.url
+    const storageKey = uploadInfo.storageKey
+    const method = uploadInfo.method
+    const headers = uploadInfo.headers
+    const maxBytes = Number(uploadInfo.maxBytes)
+
+    if (
+      typeof signedUrl !== "string" ||
+      !signedUrl.trim() ||
+      typeof storageKey !== "string" ||
+      !storageKey.trim()
+    ) {
+      throw new ApiError("لم يُعِد الخادم بيانات رفع الفيديو المطلوبة.")
+    }
+    if (Number.isFinite(maxBytes) && maxBytes > 0 && file.size > maxBytes) {
+      const limitMb = (maxBytes / (1024 * 1024)).toFixed(0)
+      throw new ApiError(
+        `حجم الفيديو أكبر من الحد المسموح (${limitMb} ميجابايت).`,
+      )
+    }
+
+    const uploadHeaders =
+      typeof headers === "object" && headers !== null
+        ? Object.fromEntries(
+            Object.entries(headers).filter(
+              ([, value]) => typeof value === "string",
+            ),
+          ) as Record<string, string>
+        : {}
+
+    try {
+      await uploadToSignedUrl(
+        signedUrl,
+        file,
+        typeof method === "string" && method.trim() ? method : "PUT",
+        uploadHeaders,
+        (percent) => onProgress?.(percent),
+      )
+    } catch (cause) {
+      if (
+        cause instanceof ApiError &&
+        cause.status === undefined &&
+        /انقطع الاتصال أثناء رفع الفيديو/.test(cause.message)
+      ) {
+        return directUpload()
+      }
+      throw cause
+    }
+
+    return apiRequest<unknown>(
+      `${path}/confirm`,
+      { method: "POST", body: JSON.stringify({ storageKey }) },
+      120_000,
+    )
+  },
+
+  uploadLessonVideoDirect: (lessonId: string | number, file: File) =>
     upload<unknown>(`/teachers/me/lessons/${idPath(lessonId)}/video`, file),
 
   setLessonYoutubeVideo: (lessonId: string | number, body: ApiObject) =>
@@ -353,6 +476,9 @@ export const quizzesApi = {
   forLesson: (lessonId: string | number) =>
     get<unknown>(`/lessons/${idPath(lessonId)}/quiz`),
 
+  management: (quizId: string | number) =>
+    get<unknown>(`/teachers/me/quizzes/${idPath(quizId)}`),
+
   update: (quizId: string | number, body: ApiObject) =>
     put<unknown>(`/teachers/me/quizzes/${idPath(quizId)}`, body),
 
@@ -391,6 +517,12 @@ export const quizzesApi = {
 
   attempts: (quizId: string | number) =>
     get<unknown>(`/quizzes/${idPath(quizId)}/attempts`),
+
+  forTeacherLesson: (lessonId: string | number) =>
+    get<unknown>(`/teachers/me/lessons/${idPath(lessonId)}/quiz`),
+
+  teacherAttempts: (quizId: string | number) =>
+    get<unknown>(`/teachers/me/quizzes/${idPath(quizId)}/attempts`),
 }
 
 export const subjectsApi = {

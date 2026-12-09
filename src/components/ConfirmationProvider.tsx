@@ -36,7 +36,9 @@ const ConfirmationContext = createContext<ConfirmAction | null>(null)
 
 const variantStyles: Record<ConfirmationVariant, {
   icon: typeof ShieldAlert
+
   iconClass: string
+
   buttonClass: string
 }> = {
   danger: {
@@ -146,30 +148,36 @@ export function ConfirmationProvider({ children }: { children: ReactNode }) {
 
       setIsClosing(true)
 
-      window.setTimeout(() => {
-        const nextRequest = queueRef.current.shift() ?? null
+      window.setTimeout(
+        () => {
+          const nextRequest = queueRef.current.shift() ?? null
 
-        activeRef.current = nextRequest
+          activeRef.current = nextRequest
 
-        setErrorMessage("")
+          setErrorMessage("")
 
-        setIsLoading(false)
+          setIsLoading(false)
 
-        setIsClosing(false)
+          setIsClosing(false)
 
-        closingRef.current = false
+          closingRef.current = false
 
-        setActiveRequest(nextRequest)
+          setActiveRequest(nextRequest)
 
-        // Let React commit the closed dialog first so its effect cleanup
-        // restores body scrolling before callers navigate (notably on iOS).
-        window.requestAnimationFrame(() => current.resolve(confirmed))
+          // Let React commit the closed dialog first so its effect cleanup
 
-        if (!nextRequest) {
-          window.setTimeout(() => restoreFocusRef.current?.focus(), 0)
-        }
-      }, 160)
+          // restores body scrolling before callers navigate (notably on iOS).
+
+          window.requestAnimationFrame(() => current.resolve(confirmed))
+
+          if (!nextRequest) {
+            window.setTimeout(() => restoreFocusRef.current?.focus(), 0)
+          }
+        },
+        160,
+      )
     },
+
     [isLoading],
   )
 
@@ -177,6 +185,7 @@ export function ConfirmationProvider({ children }: { children: ReactNode }) {
     if (!activeRequest) return
 
     const previousOverflow = document.body.style.overflow
+
     document.body.style.overflow = "hidden"
 
     const focusFrame = window.requestAnimationFrame(() => {
@@ -202,16 +211,23 @@ export function ConfirmationProvider({ children }: { children: ReactNode }) {
 
       if (!focusable?.length) {
         event.preventDefault()
+
         dialog?.focus()
+
         return
       }
 
       const first = focusable[0]
+
       const last = focusable[focusable.length - 1]
+
       if (!dialog?.contains(document.activeElement)) {
         event.preventDefault()
+
         const target = event.shiftKey ? last : first
+
         target.focus()
+
         return
       }
 
@@ -278,7 +294,7 @@ export function ConfirmationProvider({ children }: { children: ReactNode }) {
       <div inert={Boolean(activeRequest)}>{children}</div>
       {activeRequest && (
         <div
-          className={`confirmation-backdrop fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-slate-950/45 p-4 backdrop-blur-md ${
+          className={`confirmation-backdrop fixed inset-0 z-[var(--layer-confirmation)] flex items-center justify-center overflow-y-auto bg-slate-950/45 p-4 backdrop-blur-md ${
             isClosing ? "confirmation-exit" : ""
           }`}
           onMouseDown={(event) => {

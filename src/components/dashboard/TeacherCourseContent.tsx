@@ -1,21 +1,32 @@
 import { useEffect, useState, type FormEvent } from "react"
+import { createPortal } from "react-dom"
+
 import {
   ChevronDown,
+  Eye,
   ExternalLink,
   FileVideo2,
   FileText,
   Link2,
   LoaderCircle,
+  Plus,
+  Save,
+  Send,
   Trash2,
   Upload,
+  X,
 } from "lucide-react"
 
 import { ApiError, resolveApiAssetUrl } from "../../api/client"
+
 import { useConfirmation } from "../ConfirmationProvider"
 
 import { quizzesApi, teachersApi } from "../../api/endpoints"
+
 import { Skeleton, SkeletonButton, SkeletonText } from "../Skeleton"
+
 import LessonVideoPlayer, { youtubeVideoId } from "./LessonVideoPlayer"
+
 import FileUploadField from "./FileUploadField"
 
 type DataRecord = Record<string, unknown>
@@ -32,42 +43,73 @@ function records(value: unknown): DataRecord[] {
   )
 }
 
+function isVideoFile(file: File): boolean {
+  return (
+    file.type.toLowerCase().startsWith("video/") ||
+    /\.(mp4|m4v|webm|mov|avi|mkv)$/i.test(file.name)
+  )
+}
+
 function resourceUrl(resource: DataRecord): string {
   const file = record(
     resource.file ?? resource.attachment ?? resource.resourceFile,
   )
+
   const candidates = [
     resource.externalUrl,
+
     resource.externalLink,
+
     resource.fileUrl,
+
     resource.resourceFileUrl,
+
     resource.resourceUrl,
+
     resource.downloadUrl,
+
     resource.mediaUrl,
+
     resource.publicUrl,
+
     resource.storageUrl,
+
     resource.href,
+
     resource.filePath,
+
     resource.path,
+
     resource.url,
+
     typeof resource.file === "string" ? resource.file : undefined,
+
     file.downloadUrl,
+
     file.fileUrl,
+
     file.url,
+
     file.path,
   ]
+
   const value = candidates.find(
     (candidate): candidate is string =>
       typeof candidate === "string" && candidate.trim().length > 0,
   )
+
   return value?.trim() ?? ""
 }
 
 function unwrapRecord(value: unknown, key: string): DataRecord {
   const root = record(value)
+
   if (root[key] !== undefined) return record(root[key])
+
   const nestedData = record(root.data)
+
   if (nestedData[key] !== undefined) return record(nestedData[key])
+
   return record(root.data ?? root)
 }
 
@@ -90,6 +132,7 @@ export default function TeacherCourseContent({
   onFeedback: (message: string) => void
 }) {
   const confirm = useConfirmation()
+
   const [reload, setReload] = useState(0)
 
   const [course, setCourse] = useState<DataRecord | null>(null)
@@ -99,6 +142,10 @@ export default function TeacherCourseContent({
   const [courseError, setCourseError] = useState<string | null>(null)
 
   const [busy, setBusy] = useState(false)
+
+  const [videoUploadProgress, setVideoUploadProgress] = useState<number | null>(
+    null,
+  )
 
   const [openContentPanel, setOpenContentPanel] = useState<string | null>(null)
 
@@ -115,7 +162,17 @@ export default function TeacherCourseContent({
 
   const [quizError, setQuizError] = useState("")
 
+  const [quizModalOpen, setQuizModalOpen] = useState(false)
+
+  const [quizPreview, setQuizPreview] = useState<DataRecord | null>(null)
+
+  const [quizDirty, setQuizDirty] = useState(false)
+
   const [addingQuestion, setAddingQuestion] = useState(false)
+
+  const [dragQuestionIndex, setDragQuestionIndex] = useState<number | null>(
+    null,
+  )
 
   const [attempts, setAttempts] = useState<DataRecord[] | null>(null)
 
@@ -169,6 +226,12 @@ export default function TeacherCourseContent({
     request: () => Promise<unknown>,
 
     message: string,
+
+    reloadCourse = true,
+
+    showSuccess = true,
+
+    onSuccess?: (result: unknown) => void,
   ): Promise<boolean> {
     if (busy) return false
 
@@ -177,23 +240,21 @@ export default function TeacherCourseContent({
     onFeedback("")
 
     try {
-      await request()
+      const result = await request()
 
-      onFeedback(message)
+      if (showSuccess) onFeedback(message)
 
-      setReload((value) => value + 1)
+      if (reloadCourse) {
+        setReload((value) => value + 1)
 
-      onChanged()
+        onChanged()
+      }
+
+      onSuccess?.(result)
 
       return true
     } catch (cause) {
-      onFeedback(
-        cause instanceof ApiError && cause.status === 403
-          ? "رفض الخادم هذا الإجراء (403). تأكد أن الدرس تابع لدورتك وأن حساب المعلم مخوّل لإنشاء الاختبارات."
-          : cause instanceof Error
-            ? cause.message
-            : "تعذر حفظ التغييرات.",
-      )
+      onFeedback(cause instanceof Error ? cause.message : "تعذر حفظ التغييرات.")
 
       return false
     } finally {
@@ -203,18 +264,39 @@ export default function TeacherCourseContent({
 
   function confirmMutation(
     title: string,
+
     message: string,
+
     request: () => Promise<unknown>,
+
     success: string,
+
     confirmText = "حذف",
+
+    reloadCourse = true,
+
+    showSuccess = true,
+
+    onSuccess?: (result: unknown) => void,
   ) {
     return confirm({
       title,
+
       message,
+
       variant: "danger",
+
       confirmText,
+
       onConfirm: async () => {
-        const saved = await mutate(request, success)
+        const saved = await mutate(
+          request,
+          success,
+          reloadCourse,
+          showSuccess,
+          onSuccess,
+        )
+
         if (!saved) throw new Error("تعذر إتمام العملية.")
       },
     })
@@ -311,22 +393,37 @@ export default function TeacherCourseContent({
   }
 
   async function openQuiz(lessonId: string) {
+    setQuizModalOpen(true)
     setQuizLessonId(lessonId)
 
     setQuiz(null)
 
     setQuizMissing(false)
+
     setQuizError("")
+
     setQuizLoading(true)
 
     try {
-      setQuiz(unwrapRecord(await quizzesApi.forLesson(lessonId), "quiz"))
-    } catch (cause) {
-      if (cause instanceof ApiError && cause.status === 404)
+      const loadedQuiz = unwrapRecord(
+        await quizzesApi.forTeacherLesson(lessonId),
+        "quiz",
+      )
+
+      if (loadedQuiz.id === undefined && loadedQuiz.quizId === undefined) {
         setQuizMissing(true)
-      else {
+        return
+      }
+
+      setQuiz(loadedQuiz)
+      setQuizMissing(false)
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 404) {
+        setQuizMissing(true)
+      } else {
         const message =
           cause instanceof Error ? cause.message : "تعذر تحميل الاختبار."
+        setQuizMissing(false)
         setQuizError(message)
         onFeedback(message)
       }
@@ -335,30 +432,159 @@ export default function TeacherCourseContent({
     }
   }
 
+  async function refreshQuizQuietly() {
+    if (!quizLessonId) return
+    const lessonId = quizLessonId
+    try {
+      const latest = unwrapRecord(
+        await quizzesApi.forTeacherLesson(lessonId),
+        "quiz",
+      )
+      if (
+        lessonId === quizLessonId &&
+        (latest.id !== undefined || latest.quizId !== undefined)
+      ) {
+        setQuiz(latest)
+      }
+    } catch {
+      // Keep the in-memory quiz visible if the quiet refresh is unavailable.
+    }
+  }
+
+  async function openLessonQuiz(lessonId: string) {
+    setOpenContentPanel(`lesson-${lessonId}`)
+
+    if (quizLessonId === lessonId && !quizLoading) {
+      setQuizModalOpen(true)
+      return
+    }
+
+    await openQuiz(lessonId)
+  }
+
+  useEffect(() => {
+    if (!quizModalOpen && !quizDirty) return
+    const previousOverflow = document.body.style.overflow
+    if (quizModalOpen) document.body.style.overflow = "hidden"
+    function onKeyDown(event: KeyboardEvent) {
+      if (quizModalOpen && event.key === "Escape") setQuizModalOpen(false)
+    }
+    function onBeforeUnload(event: BeforeUnloadEvent) {
+      if (quizDirty) {
+        event.preventDefault()
+        event.returnValue = ""
+      }
+    }
+    window.addEventListener("keydown", onKeyDown)
+    window.addEventListener("beforeunload", onBeforeUnload)
+    return () => {
+      if (quizModalOpen) document.body.style.overflow = previousOverflow
+      window.removeEventListener("keydown", onKeyDown)
+      window.removeEventListener("beforeunload", onBeforeUnload)
+    }
+  }, [quizModalOpen, quizDirty])
+
   async function createQuiz(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
     if (!quizLessonId) return
 
+    if (quiz) {
+      onFeedback(
+        "يوجد اختبار بالفعل لهذا الدرس. لا يمكن إنشاء اختبار ثانٍ؛ يمكنك تعديل الاختبار الحالي.",
+      )
+      return
+    }
+
+    if (!quizMissing) {
+      onFeedback("تحقق من وجود اختبار للدرس قبل بدء الإنشاء.")
+      return
+    }
+
     const form = new FormData(event.currentTarget)
 
+    const title = String(form.get("title") ?? "").trim()
+
+    const description = String(form.get("description") ?? "").trim()
+
+    const passingScore = Number(form.get("passingScore"))
+
+    const maxAttempts = Number(form.get("maxAttempts"))
+
+    if (!title) {
+      onFeedback("أدخل عنوان الاختبار.")
+
+      return
+    }
+
+    if (!Number.isInteger(passingScore) || passingScore < 0) {
+      onFeedback("أدخل درجة نجاح صحيحة كعدد صحيح لا يقل عن صفر.")
+
+      return
+    }
+
+    if (!Number.isInteger(maxAttempts) || maxAttempts < 1) {
+      onFeedback("أدخل عدد محاولات صحيحًا لا يقل عن محاولة واحدة.")
+
+      return
+    }
+
     const body = {
-      title: String(form.get("title") ?? "").trim(),
+      title,
 
-      description: String(form.get("description") ?? "").trim(),
+      description,
 
-      passingScore: Number(form.get("passingScore")),
+      passingScore,
 
-      maxAttempts: Number(form.get("maxAttempts")),
+      maxAttempts,
     }
 
     if (
       await mutate(
-        () => quizzesApi.createForLesson(quizLessonId, body),
+        () =>
+          quizzesApi
+            .createForLesson(quizLessonId, body)
+            .catch(async (cause) => {
+              const mayBeDuplicate =
+                cause instanceof ApiError &&
+                (cause.status === 409 ||
+                  cause.status === 403 ||
+                  (cause.status === 400 &&
+                    /quiz|اختبار|already|exists|موجود/i.test(cause.message)))
+
+              if (mayBeDuplicate) {
+                let existingQuizFound = false
+
+                try {
+                  const existingQuiz = unwrapRecord(
+                    await quizzesApi.forTeacherLesson(quizLessonId),
+                    "quiz",
+                  )
+                  existingQuizFound =
+                    existingQuiz.id !== undefined ||
+                    existingQuiz.quizId !== undefined
+                } catch {
+                  existingQuizFound = false
+                }
+
+                if (existingQuizFound) {
+                  await openQuiz(quizLessonId)
+                  throw new ApiError(
+                    "يوجد اختبار بالفعل لهذا الدرس. تم فتح الاختبار الحالي لإدارته.",
+                    409,
+                  )
+                }
+              }
+
+              throw cause
+            }),
 
         "تم إنشاء الاختبار.",
+
+        false,
       )
     ) {
+      setQuizDirty(false)
       await openQuiz(quizLessonId)
     }
   }
@@ -370,21 +596,35 @@ export default function TeacherCourseContent({
 
     const form = new FormData(event.currentTarget)
 
-    const body = {
-      title: String(form.get("title") ?? "").trim(),
+    const title = String(form.get("title") ?? "").trim()
+    const description = String(form.get("description") ?? "").trim()
+    const passingScore = Number(form.get("passingScore"))
+    const maxAttempts = Number(form.get("maxAttempts"))
 
-      description: String(form.get("description") ?? "").trim(),
-
-      passingScore: Number(form.get("passingScore")),
-
-      maxAttempts: Number(form.get("maxAttempts")),
+    if (!title) {
+      onFeedback("أدخل عنوان الاختبار.")
+      return
     }
+
+    if (!Number.isInteger(passingScore) || passingScore < 0) {
+      onFeedback("أدخل درجة نجاح صحيحة كعدد صحيح لا يقل عن صفر.")
+      return
+    }
+
+    if (!Number.isInteger(maxAttempts) || maxAttempts < 1) {
+      onFeedback("أدخل عدد محاولات صحيحًا لا يقل عن محاولة واحدة.")
+      return
+    }
+
+    const body = { title, description, passingScore, maxAttempts }
 
     if (
       await mutate(
         () => quizzesApi.update(String(quiz.id), body),
 
         "تم تحديث الاختبار.",
+
+        false,
       )
     ) {
       await openQuiz(String(quizLessonId))
@@ -397,6 +637,7 @@ export default function TeacherCourseContent({
     if (!quiz || quiz.id === undefined) return
 
     const formElement = event.currentTarget
+
     const form = new FormData(formElement)
 
     const body = {
@@ -414,12 +655,46 @@ export default function TeacherCourseContent({
         () => quizzesApi.addQuestion(String(quiz.id), body),
 
         "تمت إضافة السؤال.",
+
+        false,
+
+        false,
+
+        (response) => {
+          const created = unwrapRecord(response, "question")
+          const hasServerId =
+            created.id !== undefined || created.questionId !== undefined
+          setQuiz((current) =>
+            current
+              ? {
+                  ...current,
+                  questions: [
+                    ...records(current.questions),
+                    {
+                      ...body,
+                      ...created,
+                      id:
+                        created.id ??
+                        created.questionId ??
+                        `pending-${Date.now()}`,
+                    },
+                  ],
+                }
+              : current,
+          )
+          if (!hasServerId) void refreshQuizQuietly()
+        },
       )
     ) {
-      setAddingQuestion(false)
       formElement.reset()
 
-      await openQuiz(String(quizLessonId))
+      window.requestAnimationFrame(() => {
+        document
+          .querySelector<HTMLInputElement>(
+            "#quiz-question-form input[name='text']",
+          )
+          ?.focus()
+      })
     }
   }
 
@@ -431,6 +706,7 @@ export default function TeacherCourseContent({
     event.preventDefault()
 
     const formElement = event.currentTarget
+
     const form = new FormData(formElement)
 
     const body = {
@@ -446,10 +722,56 @@ export default function TeacherCourseContent({
         () => quizzesApi.addOption(questionId, body),
 
         "تمت إضافة الاختيار.",
+
+        false,
+
+        false,
+
+        (response) => {
+          const created = unwrapRecord(response, "option")
+          const hasServerId =
+            created.id !== undefined || created.optionId !== undefined
+          setQuiz((current) =>
+            current
+              ? {
+                  ...current,
+                  questions: records(current.questions).map((question) =>
+                    String(question.id) === questionId
+                      ? {
+                          ...question,
+                          options: [
+                            ...records(question.options),
+                            {
+                              ...body,
+                              ...created,
+                              id:
+                                created.id ??
+                                created.optionId ??
+                                `pending-${Date.now()}`,
+                            },
+                          ],
+                        }
+                      : question,
+                  ),
+                }
+              : current,
+          )
+          if (!hasServerId) void refreshQuizQuietly()
+        },
       )
     ) {
       formElement.reset()
-      if (quizLessonId) await openQuiz(quizLessonId)
+
+      window.requestAnimationFrame(() => {
+        const nextOption = document.querySelector<HTMLInputElement>(
+          `#quiz-option-form-${CSS.escape(questionId)} input[name='text']`,
+        )
+        nextOption?.closest(".quiz-question-card")?.scrollIntoView({
+          behavior: "smooth",
+          block: "center",
+        })
+        nextOption?.focus({ preventScroll: true })
+      })
     }
   }
 
@@ -539,10 +861,98 @@ export default function TeacherCourseContent({
           }),
 
         "تم تحديث ترتيب الأسئلة.",
+
+        false,
+
+        false,
+
+        () =>
+          setQuiz((current) =>
+            current ? { ...current, questions: reordered } : current,
+          ),
       )
-    ) {
-      await openQuiz(String(quizLessonId))
+    )
+      return
+  }
+
+  async function duplicateQuestion(
+    question: DataRecord,
+    questions: DataRecord[],
+  ) {
+    if (!quiz || quiz.id === undefined) return
+    const body = {
+      text: `${String(question.text ?? "سؤال")} (نسخة)`,
+      type: Number(question.type ?? 0),
+      points: Number(question.points ?? 1),
+      order: questions.length + 1,
     }
+    await mutate(
+      () => quizzesApi.addQuestion(String(quiz.id), body),
+      "تم تكرار السؤال. أضف الاختيارات إلى النسخة الجديدة.",
+
+      false,
+
+      false,
+
+      (response) => {
+        const duplicate = unwrapRecord(response, "question")
+        const hasServerId =
+          duplicate.id !== undefined || duplicate.questionId !== undefined
+        setQuiz((current) =>
+          current
+            ? {
+                ...current,
+                questions: [
+                  ...records(current.questions),
+                  {
+                    ...body,
+                    ...duplicate,
+                    id:
+                      duplicate.id ??
+                      duplicate.questionId ??
+                      `pending-${Date.now()}`,
+                  },
+                ],
+              }
+            : current,
+        )
+        if (!hasServerId) void refreshQuizQuietly()
+      },
+    )
+  }
+
+  async function dropQuestion(targetIndex: number) {
+    if (
+      !quiz ||
+      quiz.id === undefined ||
+      dragQuestionIndex === null ||
+      dragQuestionIndex === targetIndex
+    )
+      return
+    const questions = records(quiz.questions)
+    const reordered = [...questions]
+    const [dragged] = reordered.splice(dragQuestionIndex, 1)
+    reordered.splice(targetIndex, 0, dragged)
+    setDragQuestionIndex(null)
+    if (
+      await mutate(
+        () =>
+          quizzesApi.reorderQuestions(String(quiz.id), {
+            orderedIds: reordered.map((question) => Number(question.id)),
+          }),
+        "تم تحديث ترتيب الأسئلة.",
+
+        false,
+
+        false,
+
+        () =>
+          setQuiz((current) =>
+            current ? { ...current, questions: reordered } : current,
+          ),
+      )
+    )
+      return
   }
 
   async function updateQuestion(questionId: string, body: DataRecord) {
@@ -551,9 +961,27 @@ export default function TeacherCourseContent({
         () => quizzesApi.updateQuestion(questionId, body),
 
         "تم تحديث السؤال.",
+
+        false,
+
+        false,
+
+        () =>
+          setQuiz((current) =>
+            current
+              ? {
+                  ...current,
+                  questions: records(current.questions).map((question) =>
+                    String(question.id) === questionId
+                      ? { ...question, ...body }
+                      : question,
+                  ),
+                }
+              : current,
+          ),
       )
     )
-      await openQuiz(String(quizLessonId))
+      return
   }
 
   async function updateOption(optionId: string, body: DataRecord) {
@@ -562,34 +990,37 @@ export default function TeacherCourseContent({
         () => quizzesApi.updateOption(optionId, body),
 
         "تم تحديث الاختيار.",
+
+        false,
+
+        false,
+
+        () =>
+          setQuiz((current) =>
+            current
+              ? {
+                  ...current,
+                  questions: records(current.questions).map((question) => ({
+                    ...question,
+                    options: records(question.options).map((option) =>
+                      String(option.id) === optionId
+                        ? { ...option, ...body }
+                        : option,
+                    ),
+                  })),
+                }
+              : current,
+          ),
       )
     )
-      await openQuiz(String(quizLessonId))
-  }
-
-  async function removeQuestion(questionId: string) {
-    if (
-      await mutate(
-        () => quizzesApi.deleteQuestion(questionId),
-
-        "تم حذف السؤال.",
-      )
-    )
-      await openQuiz(String(quizLessonId))
-  }
-
-  async function removeOption(optionId: string) {
-    if (
-      await mutate(() => quizzesApi.deleteOption(optionId), "تم حذف الاختيار.")
-    )
-      await openQuiz(String(quizLessonId))
+      return
   }
 
   async function loadAttempts() {
     if (!quiz || quiz.id === undefined) return
 
     try {
-      const result = await quizzesApi.attempts(String(quiz.id))
+      const result = await quizzesApi.teacherAttempts(String(quiz.id))
 
       setAttempts(
         Array.isArray(result) ? records(result) : records(record(result).items),
@@ -608,17 +1039,22 @@ export default function TeacherCourseContent({
 
     if (publish) {
       const questions = records(quiz.questions)
+
       if (!questions.length) {
         onFeedback("أضف سؤالًا واحدًا على الأقل قبل نشر الاختبار.")
+
         return
       }
 
       const incompleteQuestion = questions.find((question) => {
         const options = records(question.options)
+
         return !options.length || !options.some((option) => option.isCorrect)
       })
+
       if (incompleteQuestion) {
         onFeedback("أضف اختيارات وحدد إجابة صحيحة لكل سؤال قبل نشر الاختبار.")
+
         return
       }
     }
@@ -631,6 +1067,8 @@ export default function TeacherCourseContent({
             : quizzesApi.unpublish(String(quiz.id)),
 
         publish ? "تم نشر الاختبار." : "تم إلغاء نشر الاختبار.",
+
+        false,
       )
     ) {
       await openQuiz(String(quizLessonId))
@@ -642,15 +1080,23 @@ export default function TeacherCourseContent({
 
     const confirmed = await confirmMutation(
       "حذف الاختبار وأسئلته؟",
+
       "سيتم حذف الاختبار وجميع أسئلته ومحاولات الطلاب المرتبطة به.",
+
       () => quizzesApi.delete(String(quiz.id)),
+
       "تم حذف الاختبار.",
+
       "حذف الاختبار",
+
+      false,
     )
 
     if (confirmed) {
       setQuiz(null)
+
       setQuizMissing(true)
+
       setAttempts(null)
     }
   }
@@ -837,9 +1283,13 @@ export default function TeacherCourseContent({
                     onClick={() => {
                       void confirmMutation(
                         "حذف الوحدة ومحتواها؟",
+
                         "سيؤدي حذف الوحدة إلى حذف دروسها ومواردها المرتبطة بها.",
+
                         () => teachersApi.deleteModule(moduleId),
+
                         "تم حذف الوحدة.",
+
                         "حذف الوحدة",
                       )
                     }}
@@ -977,9 +1427,13 @@ export default function TeacherCourseContent({
                                 onClick={() => {
                                   void confirmMutation(
                                     "حذف الدرس؟",
+
                                     "سيتم حذف الدرس ومحتواه المرتبط به من الدورة.",
+
                                     () => teachersApi.deleteLesson(lessonId),
+
                                     "تم حذف الدرس.",
+
                                     "حذف الدرس",
                                   )
                                 }}
@@ -1001,7 +1455,9 @@ export default function TeacherCourseContent({
                               )}
                               {Boolean(video.videoUrl) && (
                                 <a
-                                  href={String(video.videoUrl)}
+                                  href={resolveApiAssetUrl(
+                                    String(video.videoUrl),
+                                  )}
                                   target="_blank"
                                   rel="noreferrer"
                                   className="inline-flex min-h-10 w-fit items-center gap-2 rounded-xl border border-nuwa-base/20 bg-nuwa-soft/50 px-3 text-xs font-semibold text-nuwa-deep transition hover:bg-nuwa-soft"
@@ -1037,9 +1493,11 @@ export default function TeacherCourseContent({
                                   <div className="grid gap-2 p-3 sm:grid-cols-2">
                                     {resources.map((resource) => {
                                       const url = resourceUrl(resource)
+
                                       const resourceName = String(
                                         resource.name ?? "مورد",
                                       )
+
                                       return (
                                         <span
                                           key={String(resource.id)}
@@ -1081,12 +1539,16 @@ export default function TeacherCourseContent({
                                             onClick={() => {
                                               void confirmMutation(
                                                 "حذف المورد؟",
+
                                                 `سيتم حذف المورد «${resourceName}» من الدرس.`,
+
                                                 () =>
                                                   teachersApi.deleteResource(
                                                     String(resource.id),
                                                   ),
+
                                                 "تم حذف المورد.",
+
                                                 "حذف المورد",
                                               )
                                             }}
@@ -1124,26 +1586,33 @@ export default function TeacherCourseContent({
                                   video.videoUrl ||
                                   video.providerVideoId,
                               ) && (
-                                <p className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs leading-5 text-emerald-900">
-                                  الفيديو الحالي سيظل محفوظًا. أي فيديو جديد
-                                  تضيفه من هنا سيظهر كمادة إضافية أسفله، ولن
-                                  يستبدل الفيديو الحالي.
+                                <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs leading-5 text-amber-900">
+                                  رفع فيديو أو ربط YouTube من هنا سيستبدل فيديو
+                                  الدرس الحالي. لإضافة فيديو إضافي، ارفعه من قسم
+                                  ملفات ومواد الدرس.
                                 </p>
                               )}
                               <div className="mt-4 grid gap-3 sm:grid-cols-2">
                                 {([
                                   {
                                     mode: "youtube",
+
                                     title: "رابط من YouTube",
+
                                     description:
                                       "أضف رابط فيديو ليعمل داخل صفحة الدرس.",
+
                                     Icon: Link2,
                                   },
+
                                   {
                                     mode: "upload",
+
                                     title: "رفع فيديو من الجهاز",
+
                                     description:
                                       "اختر ملف فيديو محفوظًا على جهازك.",
+
                                     Icon: Upload,
                                   },
                                 ] as const).map(
@@ -1157,6 +1626,7 @@ export default function TeacherCourseContent({
                                       onClick={() =>
                                         setVideoInputModes((current) => ({
                                           ...current,
+
                                           [lessonId]: mode,
                                         }))
                                       }
@@ -1187,34 +1657,39 @@ export default function TeacherCourseContent({
                                 <form
                                   onSubmit={async (event) => {
                                     event.preventDefault()
+
                                     const form = event.currentTarget
 
                                     const file = new FormData(form).get("file")
 
-                                    if (file instanceof File && file.size) {
-                                      const hasPrimaryVideo = Boolean(
-                                        video.id !== undefined ||
-                                          video.videoUrl ||
-                                          video.providerVideoId,
-                                      )
-                                      const saved = await mutate(
-                                        () =>
-                                          hasPrimaryVideo
-                                            ? teachersApi.uploadLessonResource(
-                                                lessonId,
-                                                file,
-                                                `فيديو إضافي — ${file.name}`,
-                                              )
-                                            : teachersApi.uploadLessonVideo(
-                                                lessonId,
-                                                file,
-                                              ),
+                                    if (file instanceof File) {
+                                      if (file.size === 0) {
+                                        onFeedback("ملف الفيديو فارغ.")
+                                        return
+                                      }
 
-                                        hasPrimaryVideo
-                                          ? "تمت إضافة الفيديو كمرفق إضافي، والفيديو الحالي ما زال محفوظًا."
-                                          : "تم رفع فيديو الدرس.",
-                                      )
-                                      if (saved) form.reset()
+                                      if (!isVideoFile(file)) {
+                                        onFeedback("اختر ملف فيديو صالحًا.")
+                                        return
+                                      }
+
+                                      setVideoUploadProgress(0)
+
+                                      try {
+                                        const saved = await mutate(
+                                          () =>
+                                            teachersApi.uploadLessonVideo(
+                                              lessonId,
+                                              file,
+                                              setVideoUploadProgress,
+                                            ),
+                                          "تم رفع فيديو الدرس وتأكيده على الخادم.",
+                                        )
+
+                                        if (saved) form.reset()
+                                      } finally {
+                                        setVideoUploadProgress(null)
+                                      }
                                     }
                                   }}
                                   className="flex flex-wrap items-end gap-3 rounded-2xl border border-stroke bg-canvas p-4 shadow-sm"
@@ -1229,6 +1704,39 @@ export default function TeacherCourseContent({
                                       disabled={busy}
                                     />
                                   </div>
+                                  {videoUploadProgress !== null && (
+                                    <div
+                                      className="w-full rounded-xl border border-nuwa-base/15 bg-white p-3"
+                                      role="status"
+                                      aria-live="polite"
+                                    >
+                                      <div className="mb-2 flex items-center justify-between gap-3 text-xs font-semibold text-ink">
+                                        <span>
+                                          {videoUploadProgress >= 100
+                                            ? "اكتمل الرفع، جارٍ تأكيد الفيديو…"
+                                            : `جارٍ رفع الفيديو ${videoUploadProgress}٪`}
+                                        </span>
+                                        <span className="text-ink-muted">
+                                          لا تغلق الصفحة أثناء الرفع
+                                        </span>
+                                      </div>
+                                      <div
+                                        className="h-2 overflow-hidden rounded-full bg-nuwa-soft"
+                                        role="progressbar"
+                                        aria-label="تقدم رفع الفيديو"
+                                        aria-valuemin={0}
+                                        aria-valuemax={100}
+                                        aria-valuenow={videoUploadProgress}
+                                      >
+                                        <div
+                                          className="h-full rounded-full bg-nuwa-base transition-[width]"
+                                          style={{
+                                            width: `${videoUploadProgress}%`,
+                                          }}
+                                        />
+                                      </div>
+                                    </div>
+                                  )}
                                   <button
                                     disabled={busy}
                                     className="inline-flex items-center gap-2 rounded-lg bg-nuwa-base px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"
@@ -1239,7 +1747,12 @@ export default function TeacherCourseContent({
                                         className="animate-spin"
                                       />
                                     )}
-                                    {busy ? "جارٍ رفع الفيديو…" : "رفع الفيديو"}
+                                    {busy
+                                      ? videoUploadProgress !== null &&
+                                        videoUploadProgress < 100
+                                        ? `رفع ${videoUploadProgress}٪`
+                                        : "جارٍ رفع الفيديو…"
+                                      : "رفع الفيديو"}
                                   </button>
                                 </form>
                               )}
@@ -1247,6 +1760,7 @@ export default function TeacherCourseContent({
                                 <form
                                   onSubmit={async (event) => {
                                     event.preventDefault()
+
                                     const form = event.currentTarget
 
                                     const url = String(
@@ -1258,30 +1772,19 @@ export default function TeacherCourseContent({
                                       onFeedback(
                                         "أدخل رابط فيديو صحيحًا من YouTube.",
                                       )
+
                                       return
                                     }
 
-                                    const hasPrimaryVideo = Boolean(
-                                      video.id !== undefined ||
-                                        video.videoUrl ||
-                                        video.providerVideoId,
-                                    )
                                     const saved = await mutate(
                                       () =>
-                                        hasPrimaryVideo
-                                          ? teachersApi.addExternalLessonResource(
-                                              lessonId,
-                                              "فيديو إضافي — YouTube",
-                                              url,
-                                            )
-                                          : teachersApi.setLessonYoutubeVideo(
-                                              lessonId,
-                                              { youTubeUrl: url },
-                                            ),
+                                        teachersApi.setLessonYoutubeVideo(
+                                          lessonId,
 
-                                      hasPrimaryVideo
-                                        ? "تمت إضافة فيديو YouTube كمرفق إضافي، والفيديو الحالي ما زال محفوظًا."
-                                        : "تم ربط فيديو YouTube.",
+                                          { youTubeUrl: url },
+                                        ),
+
+                                      "تم ربط فيديو YouTube.",
                                     )
 
                                     if (saved) form.reset()
@@ -1311,12 +1814,16 @@ export default function TeacherCourseContent({
                                       onClick={() => {
                                         void confirmMutation(
                                           "حذف فيديو الدرس؟",
+
                                           "سيتم إزالة الفيديو الحالي من هذا الدرس.",
+
                                           () =>
                                             teachersApi.deleteLessonVideo(
                                               lessonId,
                                             ),
+
                                           "تم حذف الفيديو.",
+
                                           "حذف الفيديو",
                                         )
                                       }}
@@ -1336,10 +1843,14 @@ export default function TeacherCourseContent({
                                   onClick={() => {
                                     void confirmMutation(
                                       "حذف فيديو الدرس؟",
+
                                       "سيتم إزالة الفيديو الحالي من هذا الدرس.",
+
                                       () =>
                                         teachersApi.deleteLessonVideo(lessonId),
+
                                       "تم حذف الفيديو.",
+
                                       "حذف الفيديو",
                                     )
                                   }}
@@ -1362,6 +1873,7 @@ export default function TeacherCourseContent({
                                     event.preventDefault()
 
                                     const formElement = event.currentTarget
+
                                     const form = new FormData(formElement)
 
                                     const file = form.get("file")
@@ -1381,6 +1893,7 @@ export default function TeacherCourseContent({
 
                                         "تم رفع المورد.",
                                       )
+
                                       if (saved) formElement.reset()
                                     }
                                   }}
@@ -1418,6 +1931,7 @@ export default function TeacherCourseContent({
                                     event.preventDefault()
 
                                     const formElement = event.currentTarget
+
                                     const form = new FormData(formElement)
 
                                     const saved = await mutate(
@@ -1465,430 +1979,589 @@ export default function TeacherCourseContent({
                                 </form>
                               </div>
                             </div>
-                            <div className="mt-3">
-                              <button
-                                type="button"
-                                disabled={quizLoading}
-                                onClick={() => void openQuiz(lessonId)}
-                                className="inline-flex items-center gap-2 rounded-lg bg-nuwa-soft px-3 py-2 text-xs font-semibold text-nuwa-base disabled:opacity-60"
-                              >
-                                {quizLoading && quizLessonId === lessonId && (
-                                  <LoaderCircle
-                                    size={14}
-                                    className="animate-spin"
-                                  />
-                                )}
-                                {quizLoading && quizLessonId === lessonId
-                                  ? "جارٍ تحميل الاختبار…"
-                                  : "إدارة اختبار الدرس"}
-                              </button>
-                              {quizLessonId === lessonId && (
-                                <div className="mt-3 rounded-lg border border-stroke p-3">
-                                  {quizLoading && (
-                                    <div
-                                      role="status"
-                                      className="flex items-center gap-2 py-3 text-xs font-medium text-ink-muted"
+                            <div>
+                              {quizLessonId === lessonId &&
+                                createPortal(
+                                  <div
+                                    className={
+                                      quizModalOpen
+                                        ? "quiz-modal-backdrop"
+                                        : "hidden"
+                                    }
+                                    onMouseDown={(event) => {
+                                      if (event.target === event.currentTarget)
+                                        setQuizModalOpen(false)
+                                    }}
+                                  >
+                                    <section
+                                      role="dialog"
+                                      aria-modal="true"
+                                      aria-label="إدارة الاختبار"
+                                      className="quiz-modal-panel"
                                     >
-                                      <LoaderCircle
-                                        size={16}
-                                        className="animate-spin text-nuwa-base"
-                                      />
-                                      جارٍ تحميل تفاصيل الاختبار…
-                                    </div>
-                                  )}
-                                  {quizError && !quizLoading && (
-                                    <div
-                                      role="alert"
-                                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-danger/20 bg-danger-light p-3 text-xs text-danger"
-                                    >
-                                      <span>{quizError}</span>
-                                      <button
-                                        type="button"
-                                        onClick={() => void openQuiz(lessonId)}
-                                        className="font-bold underline"
-                                      >
-                                        إعادة المحاولة
-                                      </button>
-                                    </div>
-                                  )}
-                                  {quizMissing && (
-                                    <form
-                                      onSubmit={(event) =>
-                                        void createQuiz(event)
-                                      }
-                                      className="grid gap-2 sm:grid-cols-2"
-                                    >
-                                      <label
-                                        className={`${field} sm:col-span-2`}
-                                      >
-                                        عنوان الاختبار
-                                        <input
-                                          name="title"
-                                          required
-                                          className={control}
-                                        />
-                                      </label>
-                                      <label className={field}>
-                                        الوصف
-                                        <textarea
-                                          name="description"
-                                          required
-                                          rows={3}
-                                          className={`${control} h-auto py-2`}
-                                        />
-                                      </label>
-                                      <label className={field}>
-                                        درجة النجاح
-                                        <input
-                                          name="passingScore"
-                                          type="number"
-                                          min="0"
-                                          step="any"
-                                          required
-                                          className={control}
-                                        />
-                                      </label>
-                                      <label className={field}>
-                                        عدد المحاولات المسموح بها لكل طالب
-                                        <input
-                                          name="maxAttempts"
-                                          type="number"
-                                          min="1"
-                                          step="1"
-                                          required
-                                          defaultValue="1"
-                                          className={control}
-                                        />
-                                      </label>
-                                      <p className="text-[11px] leading-5 text-ink-muted sm:col-span-2">
-                                        أضف الاختبار أولًا، ثم أضف الأسئلة وحدد
-                                        نقاط كل سؤال واختياراته والإجابة
-                                        الصحيحة.
-                                      </p>
-                                      <button
-                                        disabled={busy}
-                                        className="rounded-lg bg-nuwa-base px-3 py-2 text-xs font-semibold text-white disabled:opacity-50 sm:col-span-2"
-                                      >
-                                        إنشاء اختبار
-                                      </button>
-                                    </form>
-                                  )}
-                                  {quiz && !quizLoading && (
-                                    <div className="space-y-4">
-                                      <div className="flex flex-wrap items-center justify-between gap-2">
-                                        <div>
-                                          <p className="text-sm font-semibold text-ink">
-                                            {String(quiz.title)} ·{" "}
-                                            {quiz.isPublished
-                                              ? "منشور"
-                                              : "مسودة"}
-                                          </p>
-                                          <p className="mt-1 text-[11px] text-ink-muted">
-                                            {records(quiz.questions).length}{" "}
-                                            سؤال ·{" "}
-                                            {records(quiz.questions).reduce(
-                                              (total, question) =>
-                                                total +
-                                                (Number(question.points) || 0),
-                                              0,
-                                            )}{" "}
-                                            نقطة إجمالية
-                                          </p>
+                                      <header className="quiz-modal-header">
+                                        <div className="flex min-w-0 items-center gap-3">
+                                          <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-nuwa-soft text-nuwa-base">
+                                            <FileText size={20} />
+                                          </span>
+                                          <div className="min-w-0">
+                                            <p className="text-xs font-semibold text-nuwa-base">
+                                              إدارة تقييم الدرس
+                                            </p>
+                                            <h2 className="truncate text-lg font-bold text-ink">
+                                              {quiz
+                                                ? String(
+                                                    quiz.title ?? "الاختبار",
+                                                  )
+                                                : "إنشاء اختبار جديد"}
+                                            </h2>
+                                            <p className="text-xs text-ink-muted">
+                                              {String(course.title ?? "الدورة")}{" "}
+                                              ·{" "}
+                                              {String(lesson.title ?? "الدرس")}
+                                            </p>
+                                          </div>
                                         </div>
-                                        <div className="flex flex-wrap gap-2">
-                                          <button
-                                            type="button"
-                                            disabled={busy}
-                                            onClick={() =>
-                                              void toggleQuizPublish()
-                                            }
-                                            className="rounded-lg border border-stroke px-3 py-2 text-xs font-semibold text-ink disabled:opacity-50"
-                                          >
-                                            {quiz.isPublished
-                                              ? "إلغاء النشر"
-                                              : "نشر الاختبار"}
-                                          </button>
-                                          <button
-                                            type="button"
-                                            onClick={() => void loadAttempts()}
-                                            className="rounded-lg border border-stroke px-3 py-2 text-xs font-semibold text-ink"
-                                          >
-                                            محاولات الطلاب
-                                          </button>
-                                          <button
-                                            type="button"
-                                            disabled={busy}
-                                            onClick={() => void deleteQuiz()}
-                                            className="rounded-lg border border-danger/30 px-3 py-2 text-xs font-semibold text-danger disabled:opacity-50"
-                                          >
-                                            حذف الاختبار
-                                          </button>
-                                        </div>
-                                      </div>
-                                      <form
-                                        onSubmit={(event) =>
-                                          void updateQuiz(event)
-                                        }
-                                        className="grid gap-2 sm:grid-cols-2"
-                                      >
-                                        <label className={field}>
-                                          عنوان الاختبار
-                                          <input
-                                            name="title"
-                                            required
-                                            defaultValue={String(
-                                              quiz.title ?? "",
-                                            )}
-                                            className={control}
-                                          />
-                                        </label>
-                                        <label className={field}>
-                                          الوصف
-                                          <textarea
-                                            name="description"
-                                            required
-                                            rows={3}
-                                            defaultValue={String(
-                                              quiz.description ?? "",
-                                            )}
-                                            className={`${control} h-auto py-2`}
-                                          />
-                                        </label>
-                                        <label className={field}>
-                                          درجة النجاح
-                                          <input
-                                            name="passingScore"
-                                            type="number"
-                                            min="0"
-                                            step="any"
-                                            required
-                                            defaultValue={String(
-                                              quiz.passingScore ?? 0,
-                                            )}
-                                            className={control}
-                                          />
-                                        </label>
-                                        <label className={field}>
-                                          عدد المحاولات المسموح بها لكل طالب
-                                          <input
-                                            name="maxAttempts"
-                                            type="number"
-                                            min="1"
-                                            step="1"
-                                            required
-                                            defaultValue={String(
-                                              quiz.maxAttempts ?? 1,
-                                            )}
-                                            className={control}
-                                          />
-                                        </label>
                                         <button
-                                          disabled={busy}
-                                          className="rounded-lg border border-stroke px-3 py-2 text-xs font-semibold text-ink disabled:opacity-50"
+                                          type="button"
+                                          aria-label="إغلاق"
+                                          onClick={() =>
+                                            setQuizModalOpen(false)
+                                          }
+                                          className="quiz-close-button"
                                         >
-                                          حفظ إعدادات الاختبار
+                                          ×
                                         </button>
-                                      </form>
-                                      <div className="space-y-3">
-                                        {records(quiz.questions).map(
-                                          (question, questionIndex) => (
-                                            <article
-                                              key={String(question.id)}
-                                              className="rounded-lg border border-stroke p-3"
+                                      </header>
+                                      <div className="quiz-modal-content">
+                                        {quizLoading && (
+                                          <div
+                                            role="status"
+                                            className="flex items-center gap-2 py-3 text-xs font-medium text-ink-muted"
+                                          >
+                                            <LoaderCircle
+                                              size={16}
+                                              className="animate-spin text-nuwa-base"
+                                            />
+                                            جارٍ تحميل تفاصيل الاختبار…
+                                          </div>
+                                        )}
+                                        {quizError && !quizLoading && (
+                                          <div
+                                            role="alert"
+                                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-danger/20 bg-danger-light p-3 text-xs text-danger"
+                                          >
+                                            <span>{quizError}</span>
+                                            <button
+                                              type="button"
+                                              onClick={() =>
+                                                void openQuiz(lessonId)
+                                              }
+                                              className="font-bold underline"
                                             >
-                                              <div className="flex flex-wrap items-center justify-between gap-2">
-                                                <p className="text-sm font-semibold text-ink">
-                                                  {String(question.text)} ·
-                                                  النوع {String(question.type)}{" "}
-                                                  · {String(question.points)}{" "}
-                                                  نقطة
-                                                </p>
-                                                <div className="flex gap-2">
-                                                  <button
-                                                    type="button"
-                                                    disabled={
-                                                      busy ||
-                                                      questionIndex === 0
-                                                    }
-                                                    aria-label="رفع ترتيب السؤال"
-                                                    onClick={() =>
-                                                      void moveQuestion(
-                                                        records(quiz.questions),
-
-                                                        String(quiz.id),
-
-                                                        questionIndex,
-
-                                                        -1,
-                                                      )
-                                                    }
-                                                    className="rounded border border-stroke px-2 py-1 text-xs disabled:opacity-40"
-                                                  >
-                                                    ↑
-                                                  </button>
-                                                  <button
-                                                    type="button"
-                                                    disabled={
-                                                      busy ||
-                                                      questionIndex ===
-                                                        records(quiz.questions)
-                                                          .length -
-                                                          1
-                                                    }
-                                                    aria-label="خفض ترتيب السؤال"
-                                                    onClick={() =>
-                                                      void moveQuestion(
-                                                        records(quiz.questions),
-
-                                                        String(quiz.id),
-
-                                                        questionIndex,
-
-                                                        1,
-                                                      )
-                                                    }
-                                                    className="rounded border border-stroke px-2 py-1 text-xs disabled:opacity-40"
-                                                  >
-                                                    ↓
-                                                  </button>
-                                                  <button
-                                                    type="button"
-                                                    disabled={busy}
-                                                    onClick={() => {
-                                                      void confirmMutation(
-                                                        "حذف السؤال؟",
-                                                        "سيتم حذف السؤال وإزالته من الاختبار.",
-                                                        () =>
-                                                          removeQuestion(
-                                                            String(question.id),
-                                                          ),
-                                                        "تم حذف السؤال.",
-                                                        "حذف السؤال",
-                                                      )
-                                                    }}
-                                                    className="text-xs font-semibold text-danger disabled:opacity-50"
-                                                  >
-                                                    حذف السؤال
-                                                  </button>
+                                              إعادة المحاولة
+                                            </button>
+                                          </div>
+                                        )}
+                                        {quizMissing && (
+                                          <section className="quiz-builder-basics overflow-hidden rounded-2xl border border-nuwa-base/15 shadow-sm">
+                                            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-nuwa-base/10 px-4 py-4 sm:px-5">
+                                              <div className="flex min-w-0 items-start gap-3">
+                                                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-nuwa-soft text-nuwa-base">
+                                                  <FileText
+                                                    size={19}
+                                                    aria-hidden="true"
+                                                  />
+                                                </span>
+                                                <div>
+                                                  <h4 className="text-sm font-bold text-ink">
+                                                    إنشاء اختبار للدرس
+                                                  </h4>
+                                                  <p className="mt-1 text-xs leading-5 text-ink-muted">
+                                                    أعدّ إعداداته الأساسية، ثم
+                                                    أضف الأسئلة والاختيارات قبل
+                                                    النشر.
+                                                  </p>
                                                 </div>
                                               </div>
-                                              <details className="mt-2">
-                                                <summary className="cursor-pointer text-xs font-semibold text-nuwa-base">
-                                                  تعديل السؤال
-                                                </summary>
-                                                <form
-                                                  onSubmit={(event) => {
-                                                    event.preventDefault()
-
-                                                    const form = new FormData(
-                                                      event.currentTarget,
-                                                    )
-
-                                                    const body = {
-                                                      text: String(
-                                                        form.get("text") ?? "",
-                                                      ).trim(),
-
-                                                      type: Number(
-                                                        form.get("type"),
-                                                      ),
-
-                                                      points: Number(
-                                                        form.get("points"),
-                                                      ),
-
-                                                      order: Number(
-                                                        form.get("order"),
-                                                      ),
-                                                    }
-
-                                                    void updateQuestion(
-                                                      String(question.id),
-
-                                                      body,
-                                                    )
-                                                  }}
-                                                  className="mt-2 grid gap-2 sm:grid-cols-[1fr_100px_100px_100px_auto] sm:items-end"
+                                              <span className="rounded-full border border-amber-200 bg-amber-50 px-3 py-1 text-[11px] font-bold text-amber-800">
+                                                يُنشأ كمسودة
+                                              </span>
+                                            </div>
+                                            <form
+                                              id="quiz-create-form"
+                                              onChange={() =>
+                                                setQuizDirty(true)
+                                              }
+                                              onSubmit={(event) =>
+                                                void createQuiz(event)
+                                              }
+                                              aria-busy={busy}
+                                              className="grid gap-4 p-4 sm:grid-cols-2 sm:p-5"
+                                            >
+                                              <div className="quiz-builder-subheading sm:col-span-2">
+                                                <span>١</span>
+                                                <div>
+                                                  <strong>
+                                                    المعلومات الأساسية
+                                                  </strong>
+                                                  <small>
+                                                    عرّف الاختبار وحدد الدرس الذي
+                                                    يرتبط به.
+                                                  </small>
+                                                </div>
+                                              </div>
+                                              <label
+                                                className={`${field} sm:col-span-2`}
+                                              >
+                                                عنوان الاختبار
+                                                <input
+                                                  name="title"
+                                                  required
+                                                  maxLength={200}
+                                                  autoComplete="off"
+                                                  placeholder="مثال: اختبار الوحدة الأولى"
+                                                  className={control}
+                                                />
+                                              </label>
+                                              <label
+                                                className={`${field} sm:col-span-2`}
+                                              >
+                                                وصف الاختبار
+                                                <textarea
+                                                  name="description"
+                                                  rows={3}
+                                                  maxLength={2000}
+                                                  placeholder="اكتب للطلاب نبذة قصيرة عن الاختبار."
+                                                  className={`${control} h-auto min-h-24 py-2.5`}
+                                                />
+                                              </label>
+                                              <div className="quiz-builder-settings-title sm:col-span-2">
+                                                إعدادات الاختبار
+                                              </div>
+                                              <label
+                                                className={`${field} quiz-setting-field`}
+                                              >
+                                                درجة النجاح
+                                                <input
+                                                  name="passingScore"
+                                                  type="number"
+                                                  min="0"
+                                                  max="2147483647"
+                                                  step="1"
+                                                  required
+                                                  inputMode="decimal"
+                                                  placeholder="مثال: 10"
+                                                  className={control}
+                                                />
+                                                <span className="font-normal leading-5">
+                                                  الدرجة المطلوبة لاجتياز
+                                                  الاختبار.
+                                                </span>
+                                              </label>
+                                              <label
+                                                className={`${field} quiz-setting-field`}
+                                              >
+                                                عدد المحاولات لكل طالب
+                                                <input
+                                                  name="maxAttempts"
+                                                  type="number"
+                                                  min="1"
+                                                  max="2147483647"
+                                                  step="1"
+                                                  required
+                                                  defaultValue="1"
+                                                  inputMode="numeric"
+                                                  className={control}
+                                                />
+                                                <span className="font-normal leading-5">
+                                                  يمكنك زيادة العدد حسب الحاجة.
+                                                </span>
+                                              </label>
+                                              <div className="flex flex-col-reverse gap-3 border-t border-stroke pt-4 sm:col-span-2 sm:flex-row sm:items-center sm:justify-between">
+                                                <p className="text-[11px] leading-5 text-ink-muted">
+                                                  لن يظهر الاختبار للطلاب حتى
+                                                  تضيف الأسئلة وتنشره.
+                                                </p>
+                                                <button
+                                                  disabled={busy}
+                                                  className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-nuwa-base px-5 text-sm font-bold text-white transition hover:bg-nuwa-deep disabled:cursor-wait disabled:opacity-60 sm:w-auto"
                                                 >
-                                                  <label className={field}>
-                                                    نص السؤال
-                                                    <input
-                                                      name="text"
-                                                      required
-                                                      defaultValue={String(
-                                                        question.text ?? "",
-                                                      )}
-                                                      className={control}
+                                                  {busy && (
+                                                    <LoaderCircle
+                                                      size={16}
+                                                      className="animate-spin"
+                                                      aria-hidden="true"
                                                     />
-                                                  </label>
-                                                  <label className={field}>
-                                                    النوع
-                                                    <select
-                                                      name="type"
-                                                      defaultValue={String(
-                                                        question.type ?? 0,
-                                                      )}
-                                                      className={control}
-                                                    >
-                                                      <option value="0">
-                                                        رمز النوع 0
-                                                      </option>
-                                                      <option value="1">
-                                                        رمز النوع 1
-                                                      </option>
-                                                      <option value="2">
-                                                        رمز النوع 2
-                                                      </option>
-                                                    </select>
-                                                  </label>
-                                                  <label className={field}>
-                                                    النقاط
-                                                    <input
-                                                      name="points"
-                                                      type="number"
-                                                      min="0"
-                                                      required
-                                                      defaultValue={String(
-                                                        question.points ?? 0,
-                                                      )}
-                                                      className={control}
-                                                    />
-                                                  </label>
-                                                  <label className={field}>
-                                                    الترتيب
-                                                    <input
-                                                      name="order"
-                                                      type="number"
-                                                      min="1"
-                                                      required
-                                                      defaultValue={String(
-                                                        question.order ??
-                                                          questionIndex + 1,
-                                                      )}
-                                                      className={control}
-                                                    />
-                                                  </label>
-                                                  <button
-                                                    disabled={busy}
-                                                    className="h-10 rounded-lg border border-stroke px-3 text-xs font-semibold text-ink disabled:opacity-50"
+                                                  )}
+                                                  {busy
+                                                    ? "جارٍ إنشاء الاختبار…"
+                                                    : "إنشاء الاختبار"}
+                                                </button>
+                                              </div>
+                                            </form>
+                                          </section>
+                                        )}
+                                        {quiz && !quizLoading && (
+                                          <div className="space-y-4">
+                                            <p className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-xs font-semibold leading-6 text-sky-900">
+                                              يوجد اختبار بالفعل لهذا الدرس. لا
+                                              يمكن إنشاء اختبار ثانٍ؛ يمكنك إدارة
+                                              الأسئلة والإعدادات من هنا.
+                                            </p>
+                                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                              <div>
+                                                <div className="flex flex-wrap items-center gap-2">
+                                                  <p className="text-sm font-semibold text-ink">
+                                                    {String(quiz.title)}
+                                                  </p>
+                                                  <span
+                                                    className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
+                                                      quiz.isPublished
+                                                        ? "bg-emerald-50 text-emerald-800"
+                                                        : "bg-amber-50 text-amber-800"
+                                                    }`}
                                                   >
-                                                    حفظ
-                                                  </button>
-                                                </form>
-                                              </details>
-                                              <ul className="mt-2 space-y-1 text-xs text-ink-muted">
-                                                {records(question.options).map(
-                                                  (option) => (
-                                                    <li
-                                                      key={String(option.id)}
-                                                      className="flex flex-wrap items-center justify-between gap-2"
+                                                    {quiz.isPublished
+                                                      ? "منشور للطلاب"
+                                                      : "مسودة · غير ظاهر للطلاب"}
+                                                  </span>
+                                                </div>
+                                                <p className="mt-1 text-[11px] text-ink-muted">
+                                                  {
+                                                    records(quiz.questions)
+                                                      .length
+                                                  }{" "}
+                                                  سؤال ·{" "}
+                                                  {records(
+                                                    quiz.questions,
+                                                  ).reduce(
+                                                    (total, question) =>
+                                                      total +
+                                                      (Number(
+                                                        question.points,
+                                                      ) || 0),
+
+                                                    0,
+                                                  )}{" "}
+                                                  نقطة إجمالية · درجة النجاح{" "}
+                                                  {String(
+                                                    quiz.passingScore ?? 0,
+                                                  )}{" "}
+                                                  ·{" "}
+                                                  {String(
+                                                    quiz.maxAttempts ?? 1,
+                                                  )}{" "}
+                                                  محاولات لكل طالب
+                                                </p>
+                                              </div>
+                                              <div className="flex flex-wrap gap-2">
+                                                <button
+                                                  type="button"
+                                                  disabled={busy}
+                                                  onClick={() =>
+                                                    void toggleQuizPublish()
+                                                  }
+                                                  className="rounded-lg border border-stroke px-3 py-2 text-xs font-semibold text-ink disabled:opacity-50"
+                                                >
+                                                  {quiz.isPublished
+                                                    ? "إلغاء النشر"
+                                                    : "نشر الاختبار"}
+                                                </button>
+                                                <button
+                                                  type="button"
+                                                  onClick={() =>
+                                                    void loadAttempts()
+                                                  }
+                                                  className="rounded-lg border border-stroke px-3 py-2 text-xs font-semibold text-ink"
+                                                >
+                                                  محاولات الطلاب
+                                                </button>
+                                                <button
+                                                  type="button"
+                                                  disabled={busy}
+                                                  onClick={() =>
+                                                    void deleteQuiz()
+                                                  }
+                                                  className="rounded-lg border border-danger/30 px-3 py-2 text-xs font-semibold text-danger disabled:opacity-50"
+                                                >
+                                                  حذف الاختبار
+                                                </button>
+                                              </div>
+                                            </div>
+                                            <form
+                                              onSubmit={(event) =>
+                                                void updateQuiz(event)
+                                              }
+                                              className="quiz-builder-settings grid gap-3 rounded-2xl border border-stroke p-4 sm:grid-cols-2"
+                                            >
+                                              <div className="quiz-builder-settings-title sm:col-span-2">
+                                                إعدادات الاختبار
+                                              </div>
+                                              <label className={field}>
+                                                عنوان الاختبار
+                                                <input
+                                                  name="title"
+                                                  required
+                                                  defaultValue={String(
+                                                    quiz.title ?? "",
+                                                  )}
+                                                  className={control}
+                                                />
+                                              </label>
+                                              <label className={field}>
+                                                الوصف
+                                                <textarea
+                                                  name="description"
+                                                  required
+                                                  rows={3}
+                                                  defaultValue={String(
+                                                    quiz.description ?? "",
+                                                  )}
+                                                  className={`${control} h-auto py-2`}
+                                                />
+                                              </label>
+                                              <label className={field}>
+                                                درجة النجاح
+                                                <input
+                                                  name="passingScore"
+                                                  type="number"
+                                                  min="0"
+                                                  max="2147483647"
+                                                  step="1"
+                                                  required
+                                                  defaultValue={String(
+                                                    quiz.passingScore ?? 0,
+                                                  )}
+                                                  className={control}
+                                                />
+                                              </label>
+                                              <label className={field}>
+                                                عدد المحاولات المسموح بها لكل
+                                                طالب
+                                                <input
+                                                  name="maxAttempts"
+                                                  type="number"
+                                                  min="1"
+                                                  max="2147483647"
+                                                  step="1"
+                                                  required
+                                                  defaultValue={String(
+                                                    quiz.maxAttempts ?? 1,
+                                                  )}
+                                                  className={control}
+                                                />
+                                              </label>
+                                              <button
+                                                disabled={busy}
+                                                className="rounded-lg border border-stroke px-3 py-2 text-xs font-semibold text-ink disabled:opacity-50"
+                                              >
+                                                حفظ إعدادات الاختبار
+                                              </button>
+                                            </form>
+                                            <section className="quiz-builder-questions">
+                                              <div className="quiz-section-heading">
+                                                <div>
+                                                  <h3>بناء الأسئلة</h3>
+                                                  <p>
+                                                    أضف الأسئلة ورتبها، ثم أضف
+                                                    الاختيارات وحدد الإجابة
+                                                    الصحيحة.
+                                                  </p>
+                                                </div>
+                                                <span>
+                                                  {
+                                                    records(quiz.questions)
+                                                      .length
+                                                  }{" "}
+                                                  سؤال ·{" "}
+                                                  {records(
+                                                    quiz.questions,
+                                                  ).reduce(
+                                                    (sum, item) =>
+                                                      sum +
+                                                      (Number(item.points) ||
+                                                        0),
+                                                    0,
+                                                  )}{" "}
+                                                  درجة
+                                                </span>
+                                              </div>
+                                              <div className="space-y-3">
+                                                {records(quiz.questions).map(
+                                                  (question, questionIndex) => (
+                                                    <article
+                                                      key={String(question.id)}
+                                                      draggable
+                                                      onDragStart={() =>
+                                                        setDragQuestionIndex(
+                                                          questionIndex,
+                                                        )
+                                                      }
+                                                      onDragOver={(event) =>
+                                                        event.preventDefault()
+                                                      }
+                                                      onDrop={() =>
+                                                        void dropQuestion(
+                                                          questionIndex,
+                                                        )
+                                                      }
+                                                      onDragEnd={() =>
+                                                        setDragQuestionIndex(
+                                                          null,
+                                                        )
+                                                      }
+                                                      className={`quiz-question-card rounded-xl border border-stroke bg-white p-4 transition ${
+                                                        dragQuestionIndex ===
+                                                        questionIndex
+                                                          ? "opacity-50"
+                                                          : "hover:border-nuwa-bright/50"
+                                                      }`}
                                                     >
-                                                      <details className="min-w-0 flex-1">
-                                                        <summary className="cursor-pointer">
-                                                          {String(option.text)}
-                                                          {option.isCorrect
-                                                            ? " · إجابة صحيحة"
-                                                            : ""}
+                                                      <div className="flex flex-wrap items-center justify-between gap-2">
+                                                        <p className="text-sm font-semibold text-ink">
+                                                          {String(
+                                                            question.text,
+                                                          )}{" "}
+                                                          · النوع{" "}
+                                                          {String(
+                                                            question.type,
+                                                          )}{" "}
+                                                          ·{" "}
+                                                          {String(
+                                                            question.points,
+                                                          )}{" "}
+                                                          نقطة
+                                                        </p>
+                                                        <div className="flex gap-2">
+                                                          <button
+                                                            type="button"
+                                                            disabled={
+                                                              busy ||
+                                                              questionIndex ===
+                                                                0
+                                                            }
+                                                            aria-label="رفع ترتيب السؤال"
+                                                            onClick={() =>
+                                                              void moveQuestion(
+                                                                records(
+                                                                  quiz.questions,
+                                                                ),
+
+                                                                String(quiz.id),
+
+                                                                questionIndex,
+
+                                                                -1,
+                                                              )
+                                                            }
+                                                            className="rounded border border-stroke px-2 py-1 text-xs disabled:opacity-40"
+                                                          >
+                                                            ↑
+                                                          </button>
+                                                          <button
+                                                            type="button"
+                                                            disabled={
+                                                              busy ||
+                                                              questionIndex ===
+                                                                records(
+                                                                  quiz.questions,
+                                                                ).length -
+                                                                  1
+                                                            }
+                                                            aria-label="خفض ترتيب السؤال"
+                                                            onClick={() =>
+                                                              void moveQuestion(
+                                                                records(
+                                                                  quiz.questions,
+                                                                ),
+
+                                                                String(quiz.id),
+
+                                                                questionIndex,
+
+                                                                1,
+                                                              )
+                                                            }
+                                                            className="rounded border border-stroke px-2 py-1 text-xs disabled:opacity-40"
+                                                          >
+                                                            ↓
+                                                          </button>
+                                                          <button
+                                                            type="button"
+                                                            disabled={busy}
+                                                            onClick={() =>
+                                                              void duplicateQuestion(
+                                                                question,
+                                                                records(
+                                                                  quiz.questions,
+                                                                ),
+                                                              )
+                                                            }
+                                                            className="quiz-question-action quiz-question-duplicate disabled:opacity-50"
+                                                          >
+                                                            تكرار
+                                                          </button>
+                                                          <button
+                                                            type="button"
+                                                            disabled={busy}
+                                                            onClick={() => {
+                                                              void confirmMutation(
+                                                                "حذف السؤال؟",
+
+                                                                "سيتم حذف السؤال وإزالته من الاختبار.",
+
+                                                                () =>
+                                                                  quizzesApi.deleteQuestion(
+                                                                    String(
+                                                                      question.id,
+                                                                    ),
+                                                                  ),
+
+                                                                "تم حذف السؤال.",
+
+                                                                "حذف السؤال",
+
+                                                                false,
+
+                                                                false,
+
+                                                                () =>
+                                                                  setQuiz(
+                                                                    (
+                                                                      current,
+                                                                    ) =>
+                                                                      current
+                                                                        ? {
+                                                                            ...current,
+                                                                            questions:
+                                                                              records(
+                                                                                current.questions,
+                                                                              ).filter(
+                                                                                (
+                                                                                  item,
+                                                                                ) =>
+                                                                                  String(
+                                                                                    item.id,
+                                                                                  ) !==
+                                                                                  String(
+                                                                                    question.id,
+                                                                                  ),
+                                                                              ),
+                                                                          }
+                                                                        : current,
+                                                                  ),
+                                                              )
+                                                            }}
+                                                            className="quiz-question-action quiz-question-delete disabled:opacity-50"
+                                                          >
+                                                            حذف السؤال
+                                                          </button>
+                                                        </div>
+                                                      </div>
+                                                      <details className="mt-2">
+                                                        <summary className="cursor-pointer text-xs font-semibold text-nuwa-base">
+                                                          تعديل السؤال
                                                         </summary>
                                                         <form
                                                           onSubmit={(event) => {
@@ -1899,40 +2572,51 @@ export default function TeacherCourseContent({
                                                                 event.currentTarget,
                                                               )
 
-                                                            void updateOption(
-                                                              String(option.id),
+                                                            const body = {
+                                                              text: String(
+                                                                form.get(
+                                                                  "text",
+                                                                ) ?? "",
+                                                              ).trim(),
 
-                                                              {
-                                                                text: String(
-                                                                  form.get(
-                                                                    "text",
-                                                                  ) ?? "",
-                                                                ).trim(),
-
-                                                                isCorrect:
-                                                                  form.get(
-                                                                    "isCorrect",
-                                                                  ) === "on",
-
-                                                                order: Number(
-                                                                  form.get(
-                                                                    "order",
-                                                                  ),
+                                                              type: Number(
+                                                                form.get(
+                                                                  "type",
                                                                 ),
-                                                              },
+                                                              ),
+
+                                                              points: Number(
+                                                                form.get(
+                                                                  "points",
+                                                                ),
+                                                              ),
+
+                                                              order: Number(
+                                                                form.get(
+                                                                  "order",
+                                                                ),
+                                                              ),
+                                                            }
+
+                                                            void updateQuestion(
+                                                              String(
+                                                                question.id,
+                                                              ),
+
+                                                              body,
                                                             )
                                                           }}
-                                                          className="mt-2 flex flex-wrap items-end gap-2"
+                                                          className="mt-2 grid gap-2 sm:grid-cols-[1fr_100px_100px_100px_auto] sm:items-end"
                                                         >
                                                           <label
                                                             className={field}
                                                           >
-                                                            نص الاختيار
+                                                            نص السؤال
                                                             <input
                                                               name="text"
                                                               required
                                                               defaultValue={String(
-                                                                option.text ??
+                                                                question.text ??
                                                                   "",
                                                               )}
                                                               className={
@@ -1940,16 +2624,48 @@ export default function TeacherCourseContent({
                                                               }
                                                             />
                                                           </label>
-                                                          <label className="flex h-10 items-center gap-2 text-xs text-ink">
-                                                            <input
-                                                              name="isCorrect"
-                                                              type="checkbox"
-                                                              defaultChecked={
-                                                                option.isCorrect ===
-                                                                true
+                                                          <label
+                                                            className={field}
+                                                          >
+                                                            النوع
+                                                            <select
+                                                              name="type"
+                                                              defaultValue={String(
+                                                                question.type ??
+                                                                  0,
+                                                              )}
+                                                              className={
+                                                                control
                                                               }
-                                                            />{" "}
-                                                            صحيح
+                                                            >
+                                                              <option value="0">
+                                                                رمز النوع 0
+                                                              </option>
+                                                              <option value="1">
+                                                                رمز النوع 1
+                                                              </option>
+                                                              <option value="2">
+                                                                رمز النوع 2
+                                                              </option>
+                                                            </select>
+                                                          </label>
+                                                          <label
+                                                            className={field}
+                                                          >
+                                                            النقاط
+                                                            <input
+                                                              name="points"
+                                                              type="number"
+                                                              min="0"
+                                                              required
+                                                              defaultValue={String(
+                                                                question.points ??
+                                                                  0,
+                                                              )}
+                                                              className={
+                                                                control
+                                                              }
+                                                            />
                                                           </label>
                                                           <label
                                                             className={field}
@@ -1961,8 +2677,9 @@ export default function TeacherCourseContent({
                                                               min="1"
                                                               required
                                                               defaultValue={String(
-                                                                option.order ??
-                                                                  1,
+                                                                question.order ??
+                                                                  questionIndex +
+                                                                    1,
                                                               )}
                                                               className={
                                                                 control
@@ -1971,61 +2688,329 @@ export default function TeacherCourseContent({
                                                           </label>
                                                           <button
                                                             disabled={busy}
-                                                            className="rounded-lg border border-stroke px-3 py-2 text-xs font-semibold text-ink disabled:opacity-50"
+                                                            className="h-10 rounded-lg border border-stroke px-3 text-xs font-semibold text-ink disabled:opacity-50"
                                                           >
                                                             حفظ
                                                           </button>
                                                         </form>
                                                       </details>
-                                                      <button
-                                                        type="button"
-                                                        disabled={busy}
-                                                        onClick={() => {
-                                                          void confirmMutation(
-                                                            "حذف الاختيار؟",
-                                                            "سيتم حذف هذا الاختيار من السؤال.",
-                                                            () =>
-                                                              removeOption(
-                                                                String(
-                                                                  option.id,
-                                                                ),
-                                                              ),
-                                                            "تم حذف الاختيار.",
-                                                            "حذف الاختيار",
+                                                      <ul className="mt-2 space-y-1 text-xs text-ink-muted">
+                                                        {records(
+                                                          question.options,
+                                                        ).map((option) => (
+                                                          <li
+                                                            key={String(
+                                                              option.id,
+                                                            )}
+                                                            className="quiz-option-row flex flex-wrap items-center justify-between gap-2"
+                                                          >
+                                                            <details className="min-w-0 flex-1">
+                                                              <summary className="cursor-pointer">
+                                                                {String(
+                                                                  option.text,
+                                                                )}
+                                                                {option.isCorrect
+                                                                  ? " · إجابة صحيحة"
+                                                                  : ""}
+                                                              </summary>
+                                                              <form
+                                                                onSubmit={(
+                                                                  event,
+                                                                ) => {
+                                                                  event.preventDefault()
+
+                                                                  const form =
+                                                                    new FormData(
+                                                                      event.currentTarget,
+                                                                    )
+
+                                                                  void updateOption(
+                                                                    String(
+                                                                      option.id,
+                                                                    ),
+
+                                                                    {
+                                                                      text: String(
+                                                                        form.get(
+                                                                          "text",
+                                                                        ) ?? "",
+                                                                      ).trim(),
+
+                                                                      isCorrect:
+                                                                        form.get(
+                                                                          "isCorrect",
+                                                                        ) ===
+                                                                        "on",
+
+                                                                      order:
+                                                                        Number(
+                                                                          form.get(
+                                                                            "order",
+                                                                          ),
+                                                                        ),
+                                                                    },
+                                                                  )
+                                                                }}
+                                                                className="mt-2 flex flex-wrap items-end gap-2"
+                                                              >
+                                                                <label
+                                                                  className={
+                                                                    field
+                                                                  }
+                                                                >
+                                                                  نص الاختيار
+                                                                  <input
+                                                                    name="text"
+                                                                    required
+                                                                    defaultValue={String(
+                                                                      option.text ??
+                                                                        "",
+                                                                    )}
+                                                                    className={
+                                                                      control
+                                                                    }
+                                                                  />
+                                                                </label>
+                                                                <label className="flex h-10 items-center gap-2 text-xs text-ink">
+                                                                  <input
+                                                                    name="isCorrect"
+                                                                    type="checkbox"
+                                                                    defaultChecked={
+                                                                      option.isCorrect ===
+                                                                      true
+                                                                    }
+                                                                  />{" "}
+                                                                  صحيح
+                                                                </label>
+                                                                <label
+                                                                  className={
+                                                                    field
+                                                                  }
+                                                                >
+                                                                  الترتيب
+                                                                  <input
+                                                                    name="order"
+                                                                    type="number"
+                                                                    min="1"
+                                                                    required
+                                                                    defaultValue={String(
+                                                                      option.order ??
+                                                                        1,
+                                                                    )}
+                                                                    className={
+                                                                      control
+                                                                    }
+                                                                  />
+                                                                </label>
+                                                                <button
+                                                                  disabled={
+                                                                    busy
+                                                                  }
+                                                                  className="rounded-lg border border-stroke px-3 py-2 text-xs font-semibold text-ink disabled:opacity-50"
+                                                                >
+                                                                  حفظ
+                                                                </button>
+                                                              </form>
+                                                            </details>
+                                                            <button
+                                                              type="button"
+                                                              disabled={busy}
+                                                              onClick={() => {
+                                                                void confirmMutation(
+                                                                  "حذف الاختيار؟",
+
+                                                                  "سيتم حذف هذا الاختيار من السؤال.",
+
+                                                                  () =>
+                                                                    quizzesApi.deleteOption(
+                                                                      String(
+                                                                        option.id,
+                                                                      ),
+                                                                    ),
+
+                                                                  "تم حذف الاختيار.",
+
+                                                                  "حذف الاختيار",
+
+                                                                  false,
+
+                                                                  false,
+
+                                                                  () =>
+                                                                    setQuiz(
+                                                                      (
+                                                                        current,
+                                                                      ) =>
+                                                                        current
+                                                                          ? {
+                                                                              ...current,
+                                                                              questions:
+                                                                                records(
+                                                                                  current.questions,
+                                                                                ).map(
+                                                                                  (
+                                                                                    item,
+                                                                                  ) => ({
+                                                                                    ...item,
+                                                                                    options:
+                                                                                      records(
+                                                                                        item.options,
+                                                                                      ).filter(
+                                                                                        (
+                                                                                          entry,
+                                                                                        ) =>
+                                                                                          String(
+                                                                                            entry.id,
+                                                                                          ) !==
+                                                                                          String(
+                                                                                            option.id,
+                                                                                          ),
+                                                                                      ),
+                                                                                  }),
+                                                                                ),
+                                                                            }
+                                                                          : current,
+                                                                    ),
+                                                                )
+                                                              }}
+                                                              className="quiz-option-delete disabled:opacity-50"
+                                                            >
+                                                              حذف
+                                                            </button>
+                                                          </li>
+                                                        ))}
+                                                      </ul>
+                                                      <form
+                                                        id={`quiz-option-form-${String(question.id)}`}
+                                                        onSubmit={(event) =>
+                                                          void addOption(
+                                                            String(question.id),
+
+                                                            event,
                                                           )
-                                                        }}
-                                                        className="text-danger disabled:opacity-50"
+                                                        }
+                                                        className="mt-3 grid gap-2 sm:grid-cols-[1fr_90px_auto_auto] sm:items-end"
                                                       >
-                                                        حذف
-                                                      </button>
-                                                    </li>
+                                                        <label
+                                                          className={field}
+                                                        >
+                                                          إضافة اختيار
+                                                          <input
+                                                            name="text"
+                                                            required
+                                                            className={control}
+                                                          />
+                                                        </label>
+                                                        <label className="flex h-10 items-center gap-2 text-xs text-ink">
+                                                          <input
+                                                            name="isCorrect"
+                                                            type="checkbox"
+                                                          />{" "}
+                                                          صحيح
+                                                        </label>
+                                                        <label
+                                                          className={field}
+                                                        >
+                                                          الترتيب
+                                                          <input
+                                                            name="order"
+                                                            type="number"
+                                                            min="1"
+                                                            required
+                                                            defaultValue={
+                                                              records(
+                                                                question.options,
+                                                              ).length + 1
+                                                            }
+                                                            className={control}
+                                                          />
+                                                        </label>
+                                                        <button
+                                                          disabled={busy}
+                                                          className="quiz-option-add disabled:opacity-50"
+                                                        >
+                                                          إضافة اختيار
+                                                        </button>
+                                                      </form>
+                                                    </article>
                                                   ),
                                                 )}
-                                              </ul>
-                                              <form
-                                                onSubmit={(event) =>
-                                                  void addOption(
-                                                    String(question.id),
-
-                                                    event,
+                                              </div>
+                                            </section>
+                                            <button
+                                              type="button"
+                                              onClick={() => {
+                                                const opening = !addingQuestion
+                                                setAddingQuestion(opening)
+                                                if (opening)
+                                                  window.setTimeout(
+                                                    () =>
+                                                      document
+                                                        .getElementById(
+                                                          "quiz-question-form",
+                                                        )
+                                                        ?.scrollIntoView({
+                                                          behavior: "smooth",
+                                                          block: "center",
+                                                        }),
+                                                    50,
                                                   )
+                                              }}
+                                              className="quiz-add-question-button"
+                                            >
+                                              <Plus
+                                                size={16}
+                                                aria-hidden="true"
+                                              />
+                                              {addingQuestion
+                                                ? "إخفاء نموذج السؤال"
+                                                : "إضافة سؤال"}
+                                            </button>
+                                            {addingQuestion && (
+                                              <form
+                                                id="quiz-question-form"
+                                                onSubmit={(event) =>
+                                                  void addQuestion(event)
                                                 }
-                                                className="mt-3 grid gap-2 sm:grid-cols-[1fr_90px_auto_auto] sm:items-end"
+                                                className="grid gap-2 rounded-lg bg-canvas p-3 sm:grid-cols-2"
                                               >
                                                 <label className={field}>
-                                                  إضافة اختيار
+                                                  نص السؤال
                                                   <input
                                                     name="text"
                                                     required
                                                     className={control}
                                                   />
                                                 </label>
-                                                <label className="flex h-10 items-center gap-2 text-xs text-ink">
+                                                <label className={field}>
+                                                  نوع السؤال حسب رمز الـAPI
+                                                  <select
+                                                    name="type"
+                                                    required
+                                                    defaultValue="0"
+                                                    className={control}
+                                                  >
+                                                    <option value="0">
+                                                      رمز النوع 0
+                                                    </option>
+                                                    <option value="1">
+                                                      رمز النوع 1
+                                                    </option>
+                                                    <option value="2">
+                                                      رمز النوع 2
+                                                    </option>
+                                                  </select>
+                                                </label>
+                                                <label className={field}>
+                                                  النقاط
                                                   <input
-                                                    name="isCorrect"
-                                                    type="checkbox"
-                                                  />{" "}
-                                                  صحيح
+                                                    name="points"
+                                                    type="number"
+                                                    min="0"
+                                                    required
+                                                    defaultValue="1"
+                                                    className={control}
+                                                  />
                                                 </label>
                                                 <label className={field}>
                                                   الترتيب
@@ -2035,7 +3020,7 @@ export default function TeacherCourseContent({
                                                     min="1"
                                                     required
                                                     defaultValue={
-                                                      records(question.options)
+                                                      records(quiz.questions)
                                                         .length + 1
                                                     }
                                                     className={control}
@@ -2043,124 +3028,270 @@ export default function TeacherCourseContent({
                                                 </label>
                                                 <button
                                                   disabled={busy}
-                                                  className="h-10 rounded-lg border border-stroke px-3 text-xs font-semibold text-ink disabled:opacity-50"
+                                                  className="rounded-lg bg-nuwa-base px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"
                                                 >
-                                                  إضافة اختيار
+                                                  حفظ السؤال
                                                 </button>
                                               </form>
-                                            </article>
-                                          ),
+                                            )}
+                                            {attempts && (
+                                              <ul className="rounded-lg bg-canvas p-3 text-xs text-ink-muted">
+                                                {attempts.length
+                                                  ? attempts.map((attempt) => (
+                                                      <li
+                                                        key={String(attempt.id)}
+                                                        className="py-1"
+                                                      >
+                                                        محاولة{" "}
+                                                        {String(attempt.id)} ·
+                                                        النتيجة{" "}
+                                                        {String(
+                                                          attempt.score ?? "—",
+                                                        )}{" "}
+                                                        /{" "}
+                                                        {String(
+                                                          attempt.totalPoints ??
+                                                            "—",
+                                                        )}{" "}
+                                                        ·{" "}
+                                                        {attempt.passed
+                                                          ? "اجتاز"
+                                                          : "لم يجتز"}
+                                                      </li>
+                                                    ))
+                                                  : "لا توجد محاولات مسجلة."}
+                                              </ul>
+                                            )}
+                                          </div>
+                                        )}
+                                        {quizPreview && (
+                                          <section
+                                            className="mx-4 mb-4 rounded-2xl border border-nuwa-base/15 bg-nuwa-ice p-5 sm:mx-6"
+                                            aria-label="معاينة الاختبار"
+                                          >
+                                            <p className="text-xs font-bold text-nuwa-base">
+                                              معاينة الطالب
+                                            </p>
+                                            <h3 className="mt-2 text-lg font-bold text-ink">
+                                              {String(
+                                                quizPreview.title ||
+                                                  "اختبار بدون عنوان",
+                                              )}
+                                            </h3>
+                                            <p className="mt-2 whitespace-pre-wrap text-sm leading-7 text-ink-muted">
+                                              {String(
+                                                quizPreview.description ||
+                                                  "لا يوجد وصف",
+                                              )}
+                                            </p>
+                                            <div className="mt-4 flex flex-wrap gap-2 text-xs">
+                                              <span className="rounded-full bg-white px-3 py-1.5">
+                                                درجة النجاح:{" "}
+                                                {String(
+                                                  quizPreview.passingScore ||
+                                                    "—",
+                                                )}
+                                              </span>
+                                              <span className="rounded-full bg-white px-3 py-1.5">
+                                                المحاولات:{" "}
+                                                {String(
+                                                  quizPreview.maxAttempts ||
+                                                    "1",
+                                                )}
+                                              </span>
+                                              <span className="rounded-full bg-white px-3 py-1.5">
+                                                {
+                                                  records(quiz?.questions)
+                                                    .length
+                                                }{" "}
+                                                سؤال
+                                              </span>
+                                            </div>
+                                            {records(quiz?.questions).map(
+                                              (question, index) => (
+                                                <article
+                                                  key={String(
+                                                    question.id ?? index,
+                                                  )}
+                                                  className="mt-3 rounded-xl border border-stroke bg-white p-4"
+                                                >
+                                                  <p className="text-sm font-semibold">
+                                                    {index + 1}.{" "}
+                                                    {String(
+                                                      question.text ?? "سؤال",
+                                                    )}
+                                                  </p>
+                                                  <p className="mt-1 text-xs text-ink-muted">
+                                                    {String(
+                                                      question.points ?? 0,
+                                                    )}{" "}
+                                                    درجة
+                                                  </p>
+                                                  {records(
+                                                    question.options,
+                                                  ).map(
+                                                    (option, optionIndex) => (
+                                                      <p
+                                                        key={String(
+                                                          option.id ??
+                                                            optionIndex,
+                                                        )}
+                                                        className="mt-2 text-sm text-ink-muted"
+                                                      >
+                                                        ◯{" "}
+                                                        {String(
+                                                          option.text ?? "",
+                                                        )}
+                                                      </p>
+                                                    ),
+                                                  )}
+                                                </article>
+                                              ),
+                                            )}
+                                          </section>
                                         )}
                                       </div>
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          setAddingQuestion((value) => !value)
-                                        }
-                                        className="rounded-lg bg-nuwa-soft px-3 py-2 text-xs font-semibold text-nuwa-base"
-                                      >
-                                        {addingQuestion
-                                          ? "إخفاء نموذج السؤال"
-                                          : "إضافة سؤال"}
-                                      </button>
-                                      {addingQuestion && (
-                                        <form
-                                          onSubmit={(event) =>
-                                            void addQuestion(event)
-                                          }
-                                          className="grid gap-2 rounded-lg bg-canvas p-3 sm:grid-cols-2"
-                                        >
-                                          <label className={field}>
-                                            نص السؤال
-                                            <input
-                                              name="text"
-                                              required
-                                              className={control}
-                                            />
-                                          </label>
-                                          <label className={field}>
-                                            نوع السؤال حسب رمز الـAPI
-                                            <select
-                                              name="type"
-                                              required
-                                              defaultValue="0"
-                                              className={control}
-                                            >
-                                              <option value="0">
-                                                رمز النوع 0
-                                              </option>
-                                              <option value="1">
-                                                رمز النوع 1
-                                              </option>
-                                              <option value="2">
-                                                رمز النوع 2
-                                              </option>
-                                            </select>
-                                          </label>
-                                          <label className={field}>
-                                            النقاط
-                                            <input
-                                              name="points"
-                                              type="number"
-                                              min="0"
-                                              required
-                                              defaultValue="1"
-                                              className={control}
-                                            />
-                                          </label>
-                                          <label className={field}>
-                                            الترتيب
-                                            <input
-                                              name="order"
-                                              type="number"
-                                              min="1"
-                                              required
-                                              defaultValue={
-                                                records(quiz.questions).length +
-                                                1
-                                              }
-                                              className={control}
-                                            />
-                                          </label>
+                                      <footer className="quiz-modal-footer">
+                                        <span className="text-xs text-ink-muted">
+                                          {busy
+                                            ? "جارٍ حفظ التغييرات…"
+                                            : quizDirty
+                                              ? "لديك تغييرات لم تُحفظ بعد"
+                                              : "تُحفظ التغييرات مباشرة عند تنفيذها"}
+                                        </span>
+                                        <div className="flex flex-wrap items-center gap-2">
                                           <button
-                                            disabled={busy}
-                                            className="rounded-lg bg-nuwa-base px-3 py-2 text-xs font-semibold text-white disabled:opacity-50"
+                                            type="button"
+                                            disabled={busy || quizLoading}
+                                            onClick={() => {
+                                              const form =
+                                                document.getElementById(
+                                                  "quiz-create-form",
+                                                ) as HTMLFormElement | null
+                                              const values = form
+                                                ? new FormData(form)
+                                                : new FormData()
+                                              setQuizPreview({
+                                                title: String(
+                                                  values.get("title") ??
+                                                    quiz?.title ??
+                                                    "",
+                                                ),
+                                                description: String(
+                                                  values.get("description") ??
+                                                    quiz?.description ??
+                                                    "",
+                                                ),
+                                                passingScore: String(
+                                                  values.get("passingScore") ??
+                                                    quiz?.passingScore ??
+                                                    "",
+                                                ),
+                                                maxAttempts: String(
+                                                  values.get("maxAttempts") ??
+                                                    quiz?.maxAttempts ??
+                                                    "1",
+                                                ),
+                                              })
+                                              document
+                                                .querySelector(
+                                                  ".quiz-modal-content",
+                                                )
+                                                ?.scrollTo({
+                                                  top: document.querySelector(
+                                                    ".quiz-modal-content",
+                                                  )?.scrollHeight,
+                                                  behavior: "smooth",
+                                                })
+                                            }}
+                                            className="quiz-action-button quiz-action-preview"
                                           >
-                                            حفظ السؤال
+                                            <Eye size={17} aria-hidden="true" />
+                                            معاينة الاختبار
                                           </button>
-                                        </form>
-                                      )}
-                                      {attempts && (
-                                        <ul className="rounded-lg bg-canvas p-3 text-xs text-ink-muted">
-                                          {attempts.length
-                                            ? attempts.map((attempt) => (
-                                                <li
-                                                  key={String(attempt.id)}
-                                                  className="py-1"
-                                                >
-                                                  محاولة {String(attempt.id)} ·
-                                                  النتيجة{" "}
-                                                  {String(attempt.score ?? "—")}{" "}
-                                                  /{" "}
-                                                  {String(
-                                                    attempt.totalPoints ?? "—",
-                                                  )}{" "}
-                                                  ·{" "}
-                                                  {attempt.passed
-                                                    ? "اجتاز"
-                                                    : "لم يجتز"}
-                                                </li>
-                                              ))
-                                            : "لا توجد محاولات مسجلة."}
-                                        </ul>
-                                      )}
-                                    </div>
-                                  )}
-                                </div>
-                              )}
+                                          {quiz ? (
+                                            <button
+                                              type="button"
+                                              disabled={busy}
+                                              onClick={() =>
+                                                void toggleQuizPublish()
+                                              }
+                                              className={`quiz-action-button disabled:cursor-wait disabled:opacity-50 ${
+                                                quiz.isPublished
+                                                  ? "quiz-action-unpublish"
+                                                  : "quiz-action-publish"
+                                              }`}
+                                            >
+                                              <Send
+                                                size={16}
+                                                aria-hidden="true"
+                                              />
+                                              {quiz.isPublished
+                                                ? "إلغاء النشر"
+                                                : "نشر الاختبار"}
+                                            </button>
+                                          ) : (
+                                            <button
+                                              type="submit"
+                                              form="quiz-create-form"
+                                              disabled={busy || quizLoading}
+                                              className="quiz-action-button quiz-action-save disabled:cursor-wait disabled:opacity-50"
+                                            >
+                                              <Save
+                                                size={16}
+                                                aria-hidden="true"
+                                              />
+                                              {busy
+                                                ? "جارٍ الحفظ…"
+                                                : "حفظ كمسودة"}
+                                            </button>
+                                          )}
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              setQuizModalOpen(false)
+                                            }
+                                            className="quiz-action-button quiz-action-cancel"
+                                          >
+                                            <X size={16} aria-hidden="true" />
+                                            إلغاء
+                                          </button>
+                                        </div>
+                                      </footer>
+                                    </section>
+                                  </div>,
+                                  document.body,
+                                )}
                             </div>
                           </div>
                         </details>
+                        <button
+                          type="button"
+                          disabled={quizLoading}
+                          onClick={() => void openLessonQuiz(lessonId)}
+                          aria-expanded={
+                            openContentPanel === `lesson-${lessonId}`
+                          }
+                          className="mx-3 mb-3 mt-0 inline-flex min-h-11 w-[calc(100%-1.5rem)] items-center justify-center gap-2 rounded-xl bg-nuwa-base px-4 text-sm font-bold text-white shadow-sm transition hover:bg-nuwa-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nuwa-bright focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-60 sm:mx-4 sm:mb-4 sm:w-auto"
+                        >
+                          {quizLoading && quizLessonId === lessonId ? (
+                            <>
+                              <LoaderCircle
+                                size={17}
+                                className="animate-spin"
+                                aria-hidden="true"
+                              />
+                              جارٍ تحميل الاختبار…
+                            </>
+                          ) : (
+                            <>
+                              <FileText size={17} aria-hidden="true" />
+                              {quizLessonId === lessonId && quiz
+                                ? "إدارة اختبار الدرس"
+                                : "إنشاء اختبار للدرس"}
+                            </>
+                          )}
+                        </button>
                       </li>
                     )
                   })}
