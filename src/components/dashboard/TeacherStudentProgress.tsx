@@ -7,10 +7,13 @@ import { ApiError } from "../../api/client"
 import { quizzesApi, teachersApi } from "../../api/endpoints"
 
 import ApiQueryState from "../ApiQueryState"
+
 import { getLoadingItemCount, Skeleton } from "../Skeleton"
 
 import PersonAvatar from "../PersonAvatar"
+
 import StudentDetailDialog from "./StudentDetailDialog"
+
 import { AnimatedBar, AnimatedNumber } from "./DashboardMotion"
 
 import { useApiQuery } from "../../hooks/useApiQuery"
@@ -182,15 +185,16 @@ async function loadStudentProgress(): Promise<ProgressData> {
           const lessonId = getText(lesson.id, lesson.lessonId)
 
           try {
-            const quizResponse = await quizzesApi.forLesson(lessonId)
+            const quizResponse = await quizzesApi.forTeacherLesson(lessonId)
+            const quizPreview = unwrap(quizResponse, "quiz")
+            const quizId = getText(quizPreview.id, quizPreview.quizId)
+            const quiz = quizPreview
 
-            const quiz = unwrap(quizResponse, "quiz")
+            if (!quizId) return []
 
-            const quizId = getText(quiz.id, quiz.quizId)
+            if (quizPreview.isPublished === false) return []
 
-            if (!quizId || quiz.isPublished === false) return []
-
-            const attemptsResponse = await quizzesApi.attempts(quizId)
+            const attemptsResponse = await quizzesApi.teacherAttempts(quizId)
 
             return records(attemptsResponse).map((attempt, index) => {
               const student = asRecord(
@@ -324,8 +328,11 @@ export default function TeacherStudentProgress() {
 
   const { data, error, loading } = useApiQuery(
     load,
+
     reloadKey,
+
     true,
+
     "teacher:student-progress",
   )
 
@@ -338,8 +345,11 @@ export default function TeacherStudentProgress() {
 
     const subjects = new Map<string, {
       key: string
+
       name: string
+
       courseCount: number
+
       courseIds: Set<string>
     }>()
 
@@ -689,6 +699,7 @@ export default function TeacherStudentProgress() {
                     ? Math.round(
                         availableProgress.reduce(
                           (sum, value) => sum + value,
+
                           0,
                         ) / availableProgress.length,
                       )

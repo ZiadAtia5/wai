@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react"
 
 import {
   ArrowRight,
@@ -7,17 +7,19 @@ import {
   GraduationCap,
   ShieldCheck,
   Sparkles,
-} from "lucide-react";
+} from "lucide-react"
 
-import { ApiError, setAuthToken } from "../api/client";
-import { clearApiQueryCache } from "../hooks/useApiQuery";
-import { clearPendingEnrollments } from "../utils/pendingEnrollments";
+import { ApiError, setAuthMetadata, setAuthToken } from "../api/client"
 
-import { authApi, type ApiObject } from "../api/endpoints";
+import { clearApiQueryCache } from "../hooks/useApiQuery"
 
-import { getAcademicYears, type AcademicYearResponse } from "../api/catalog";
+import { clearPendingEnrollments } from "../utils/pendingEnrollments"
 
-import { notifyError, notifySuccess } from "../utils/notifications";
+import { authApi, type ApiObject } from "../api/endpoints"
+
+import { getAcademicYears, type AcademicYearResponse } from "../api/catalog"
+
+import { notifyError, notifySuccess } from "../utils/notifications"
 
 import {
   FieldGroup,
@@ -27,87 +29,94 @@ import {
   PasswordField,
   PasswordRequirements,
   TextField,
-} from "../components/auth/AuthFields";
+} from "../components/auth/AuthFields"
 
-import type { NavigateFn } from "../types";
+import type { NavigateFn } from "../types"
 
 interface AuthPageProps {
-  mode: "login" | "register";
+  mode: "login" | "register"
 
-  navigate: NavigateFn;
+  navigate: NavigateFn
 }
 
 function comparablePhone(value: string): string {
   let digits = value
+
     .replace(/[٠-٩۰-۹]/g, (digit) =>
       String("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹".indexOf(digit) % 10),
     )
-    .replace(/\D/g, "");
 
-  if (digits.startsWith("0020")) digits = digits.slice(4);
+    .replace(/\D/g, "")
+
+  if (digits.startsWith("0020")) digits = digits.slice(4)
   else if (digits.startsWith("20") && digits.length >= 12)
-    digits = digits.slice(2);
+    digits = digits.slice(2)
 
-  return digits.startsWith("0") ? digits.slice(1) : digits;
+  return digits.startsWith("0") ? digits.slice(1) : digits
 }
 
 export default function AuthPage({ mode, navigate }: AuthPageProps) {
-  const isLogin = mode === "login";
+  const isLogin = mode === "login"
 
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(false)
 
-  const [showPassword, setShowPassword] = useState(false);
+  const [showPassword, setShowPassword] = useState(false)
 
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false)
 
-  const [passwordValue, setPasswordValue] = useState("");
+  const [passwordValue, setPasswordValue] = useState("")
 
-  const [confirmPasswordValue, setConfirmPasswordValue] = useState("");
+  const [confirmPasswordValue, setConfirmPasswordValue] = useState("")
 
-  const [studentPhoneValue, setStudentPhoneValue] = useState("");
+  const [studentPhoneValue, setStudentPhoneValue] = useState("")
 
-  const [parentPhoneValue, setParentPhoneValue] = useState("");
+  const [parentPhoneValue, setParentPhoneValue] = useState("")
 
-  const [academicYears, setAcademicYears] = useState<AcademicYearResponse[]>(
-    [],
-  );
-  const [academicYearsLoading, setAcademicYearsLoading] = useState(!isLogin);
+  const [academicYears, setAcademicYears] = useState<AcademicYearResponse[]>([])
 
-  const [success, setSuccess] = useState("");
+  const [academicYearsLoading, setAcademicYearsLoading] = useState(!isLogin)
+
+  const [success, setSuccess] = useState("")
 
   useEffect(() => {
     if (isLogin) {
-      setAcademicYearsLoading(false);
-      return;
+      setAcademicYearsLoading(false)
+
+      return
     }
 
-    let active = true;
-    setAcademicYearsLoading(true);
+    let active = true
+
+    setAcademicYearsLoading(true)
 
     getAcademicYears()
+
       .then((years) => {
-        if (active) setAcademicYears(years);
+        if (active) setAcademicYears(years)
       })
 
       .catch((error: unknown) =>
         notifyError(error, "تعذر تحميل الصفوف الدراسية."),
       )
+
       .finally(() => {
-        if (active) setAcademicYearsLoading(false);
-      });
+        if (active) setAcademicYearsLoading(false)
+      })
 
     return () => {
-      active = false;
-    };
-  }, [isLogin]);
+      active = false
+    }
+  }, [isLogin])
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+    event.preventDefault()
 
-    const form = event.currentTarget;
-    const firstInvalidField = form.querySelector<
-      HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
-    >(":invalid");
+    const form = event.currentTarget
+
+    const firstInvalidField =
+      form.querySelector<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(
+        ":invalid",
+      )
 
     if (
       !isLogin &&
@@ -117,47 +126,59 @@ export default function AuthPage({ mode, navigate }: AuthPageProps) {
     ) {
       const passwordMessage = passwordRequirementMessage(
         passwordValue,
+
         confirmPasswordValue,
-      );
+      )
+
       if (passwordMessage) {
         const fieldName = passwordMessage.includes("تأكيد")
           ? "confirmPassword"
-          : "password";
-        const field = form.elements.namedItem(fieldName);
-        if (field instanceof HTMLInputElement) field.focus();
-        notifyError(new Error(passwordMessage));
-        return;
+          : "password"
+
+        const field = form.elements.namedItem(fieldName)
+
+        if (field instanceof HTMLInputElement) field.focus()
+
+        notifyError(new Error(passwordMessage))
+
+        return
       }
     }
 
     if (!form.checkValidity()) {
-      firstInvalidField?.focus();
+      firstInvalidField?.focus()
 
       if (firstInvalidField) {
-        let validationMessage = "تحقق من الحقل المحدد ثم حاول مرة أخرى.";
+        let validationMessage = "تحقق من الحقل المحدد ثم حاول مرة أخرى."
+
         if (firstInvalidField.validity.customError) {
-          validationMessage = firstInvalidField.validationMessage;
+          validationMessage = firstInvalidField.validationMessage
         } else if (firstInvalidField.validity.valueMissing) {
           const fieldLabel = firstInvalidField.labels?.[0]?.textContent
+
             ?.replace(/\s+/g, " ")
-            .trim();
+
+            .trim()
+
           validationMessage = fieldLabel
             ? `أكمل حقل ${fieldLabel}.`
-            : "أكمل الحقل المطلوب.";
+            : "أكمل الحقل المطلوب."
         } else if (firstInvalidField.validity.typeMismatch) {
-          validationMessage = "أدخل البريد الإلكتروني بالتنسيق الصحيح.";
+          validationMessage = "أدخل البريد الإلكتروني بالتنسيق الصحيح."
         } else if (firstInvalidField.validity.tooShort) {
-          validationMessage = "كلمة المرور يجب ألا تقل عن 8 أحرف.";
+          validationMessage = "كلمة المرور يجب ألا تقل عن 8 أحرف."
         }
-        notifyError(new Error(validationMessage));
-        return;
+
+        notifyError(new Error(validationMessage))
+
+        return
       }
 
       notifyError(
         new Error("تحقق من الحقول المطلوبة وتنسيق البريد وكلمة المرور."),
-      );
+      )
 
-      return;
+      return
     }
 
     if (
@@ -165,42 +186,44 @@ export default function AuthPage({ mode, navigate }: AuthPageProps) {
       comparablePhone(studentPhoneValue) &&
       comparablePhone(studentPhoneValue) === comparablePhone(parentPhoneValue)
     ) {
-      const parentPhoneField = form.elements.namedItem("parentPhoneNumber");
-      if (parentPhoneField instanceof HTMLInputElement)
-        parentPhoneField.focus();
+      const parentPhoneField = form.elements.namedItem("parentPhoneNumber")
+
+      if (parentPhoneField instanceof HTMLInputElement) parentPhoneField.focus()
+
       notifyError(
         new Error("رقم هاتف الطالب ورقم ولي الأمر لازم يكونوا مختلفين."),
-      );
-      return;
+      )
+
+      return
     }
 
-    setBusy(true);
+    setBusy(true)
 
-    setSuccess("");
+    setSuccess("")
 
-    const formData = new FormData(event.currentTarget);
+    const formData = new FormData(event.currentTarget)
 
-    const values = Object.fromEntries(formData.entries());
+    const values = Object.fromEntries(formData.entries())
 
-    let body: ApiObject;
+    let body: ApiObject
 
     if (isLogin) {
       body = {
         email: String(values.email ?? "").trim(),
 
         password: String(values.password ?? ""),
-      };
+      }
     } else {
-      const password = String(values.password ?? "");
+      const password = String(values.password ?? "")
 
-      const confirmPassword = String(values.confirmPassword ?? "");
+      const confirmPassword = String(values.confirmPassword ?? "")
 
       if (password !== confirmPassword) {
-        notifyError(new Error("كلمتا المرور غير متطابقتين."));
+        notifyError(new Error("كلمتا المرور غير متطابقتين."))
 
-        setBusy(false);
+        setBusy(false)
 
-        return;
+        return
       }
 
       body = {
@@ -223,86 +246,93 @@ export default function AuthPage({ mode, navigate }: AuthPageProps) {
         studentNumber: String(values.studentNumber ?? "").trim(),
 
         academicYear: Number(values.academicYear),
-      };
+      }
     }
 
     try {
       const response = await (isLogin
         ? authApi.login(body)
-        : authApi.registerStudent(body));
+        : authApi.registerStudent(body))
 
       const record =
         typeof response === "object" && response !== null
-          ? (response as Record<string, unknown>)
-          : {};
+          ? response as Record<string, unknown>
+          : {}
 
       const nested =
         typeof record.data === "object" && record.data !== null
-          ? (record.data as Record<string, unknown>)
-          : {};
+          ? record.data as Record<string, unknown>
+          : {}
 
       if ((record.pendingApproval ?? nested.pendingApproval) === true) {
-        const message = record.message ?? nested.message;
+        const message = record.message ?? nested.message
 
         const notice =
           typeof message === "string" && /[\u0600-\u06ff]/.test(message)
             ? message
-            : "تم استلام طلبك بنجاح. سيصبح بإمكانك تسجيل الدخول بعد اعتماد الحساب.";
+            : "تم استلام طلبك بنجاح. سيصبح بإمكانك تسجيل الدخول بعد اعتماد الحساب."
 
-        setSuccess(notice);
+        setSuccess(notice)
 
-        notifySuccess(notice);
+        notifySuccess(notice)
 
-        return;
+        return
       }
 
       const token =
-        record.token ??
-        record.accessToken ??
-        nested.token ??
-        nested.accessToken;
+        record.token ?? record.accessToken ?? nested.token ?? nested.accessToken
 
       if (typeof token !== "string" || !token)
-        throw new ApiError("لم يرسل الخادم رمز جلسة صالحاً.");
+        throw new ApiError("لم يرسل الخادم رمز جلسة صالحاً.")
 
-      const userSource = record.user ?? nested.user;
+      const userSource = record.user ?? nested.user
+
       const user =
         typeof userSource === "object" && userSource !== null
-          ? (userSource as Record<string, unknown>)
-          : record;
+          ? userSource as Record<string, unknown>
+          : record
 
-      clearApiQueryCache();
-      clearPendingEnrollments();
-      setAuthToken(token);
+      clearApiQueryCache()
 
-      window.sessionStorage.setItem(
+      clearPendingEnrollments()
+
+      setAuthToken(token)
+
+      setAuthMetadata(
         "eduhub.auth.role",
 
         String(
           user.role ?? record.role ?? nested.role ?? "Student",
         ).toLowerCase(),
-      );
+      )
 
       const displayName = [
         user.firstName ?? nested.firstName ?? record.firstName,
+
         user.secondName ?? nested.secondName ?? record.secondName,
+
         user.thirdName ?? nested.thirdName ?? record.thirdName,
+
         user.lastName ?? nested.lastName ?? record.lastName,
       ]
+
         .filter(
           (part): part is string =>
             typeof part === "string" && part.trim().length > 0,
         )
-        .join(" ");
+
+        .join(" ")
+
       const accountName =
         user.fullName ??
         user.displayName ??
         user.name ??
         nested.fullName ??
         nested.name ??
-        displayName;
+        displayName
+
       if (typeof accountName === "string" && accountName.trim()) {
-        window.sessionStorage.setItem("eduhub.auth.name", accountName.trim());
+        setAuthMetadata("eduhub.auth.name", accountName.trim())
       }
 
       const profileImage =
@@ -321,33 +351,36 @@ export default function AuthPage({ mode, navigate }: AuthPageProps) {
         nested.profileImage ??
         nested.profile_image ??
         nested.profilePictureUrl ??
-        nested.imageUrl;
+        nested.imageUrl
+
       if (typeof profileImage === "string" && profileImage.trim()) {
-        window.sessionStorage.setItem("eduhub.auth.image", profileImage.trim());
+        setAuthMetadata("eduhub.auth.image", profileImage.trim())
       }
 
       notifySuccess(
         isLogin ? "تم تسجيل الدخول بنجاح." : "تم إنشاء الحساب بنجاح.",
-      );
+      )
 
-      navigate("dashboard");
+      navigate("dashboard")
     } catch (error) {
       const loginErrorMessage =
-        error instanceof ApiError ? error.message.toLowerCase() : "";
+        error instanceof ApiError ? error.message.toLowerCase() : ""
+
       const accountNeedsActivation =
         isLogin &&
         ((error instanceof ApiError && error.status === 403) ||
           /pending|not active|inactive|not approved|unapproved|activation|awaiting approval|غير مفعل|غير مفعّل|بانتظار التفعيل|قيد الموافقة|لم يتم تفعيل|لم يعتمد/.test(
             loginErrorMessage,
-          ));
+          ))
 
       if (accountNeedsActivation) {
         notifyError(
           new Error(
             "حسابك قيد المراجعة ولم يتم تفعيله بعد. يُرجى المحاولة بعد اعتماد الحساب من الإدارة.",
           ),
-        );
-        return;
+        )
+
+        return
       }
 
       notifyError(
@@ -356,9 +389,9 @@ export default function AuthPage({ mode, navigate }: AuthPageProps) {
         isLogin
           ? "تعذر تسجيل الدخول. تحقق من بياناتك وحاول مجدداً."
           : "تعذر إنشاء الحساب. راجع البيانات وحاول مجدداً.",
-      );
+      )
     } finally {
-      setBusy(false);
+      setBusy(false)
     }
   }
 
@@ -402,7 +435,7 @@ export default function AuthPage({ mode, navigate }: AuthPageProps) {
 
               [Sparkles, "متابعة لتقدمك"],
             ].map(([Icon, label]) => {
-              const ItemIcon = Icon as typeof BookOpen;
+              const ItemIcon = Icon as typeof BookOpen
 
               return (
                 <div
@@ -412,7 +445,7 @@ export default function AuthPage({ mode, navigate }: AuthPageProps) {
                   <ItemIcon size={18} className="text-emerald-300" />
                   {String(label)}
                 </div>
-              );
+              )
             })}
           </div>
         </aside>
@@ -648,5 +681,5 @@ export default function AuthPage({ mode, navigate }: AuthPageProps) {
         </section>
       </div>
     </main>
-  );
+  )
 }

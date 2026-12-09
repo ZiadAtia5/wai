@@ -30,6 +30,23 @@ function teacherName(record: Record<string, unknown>): string {
   return typeof name === "string" && name.trim() ? name.trim() : "معلم وَعي";
 }
 
+function teacherSpecialization(record: Record<string, unknown>): string {
+  const value =
+    record.specialization ??
+    record.specialty ??
+    record.subjectName ??
+    record.subject;
+  const values = Array.isArray(value) ? value : [value];
+
+  return values
+    .map((item) => {
+      const subject = asRecord(item);
+      return String(subject.name ?? subject.subjectName ?? item ?? "").trim();
+    })
+    .filter(Boolean)
+    .join("، ");
+}
+
 function TeacherCard({
   record,
 
@@ -81,12 +98,12 @@ function TeacherCard({
   const primarySubject =
     record.subjectName ??
     record.subject ??
-    record.specialization ??
-    record.specialty;
+    undefined;
 
   if (primarySubject) subjects.unshift(String(primarySubject));
 
   const uniqueSubjects = [...new Set(subjects)];
+  const specialization = teacherSpecialization(record);
 
   const description = String(
     record.bio ??
@@ -131,21 +148,34 @@ function TeacherCard({
       />
 
       <div className="absolute left-2 top-2 z-10 flex max-w-[70%] flex-wrap gap-1 sm:left-4 sm:top-4 sm:gap-1.5">
-        <span
-          className="truncate rounded-full border border-white/40 bg-white/90 px-2 py-1 text-[10px] font-bold text-emerald-950 shadow-sm sm:px-3 sm:py-1.5 sm:text-xs"
-          title={uniqueSubjects.join("، ") || "التخصص"}
-        >
-          {uniqueSubjects[0] ?? "معلم على منصة وَعي"}
-        </span>
-        {uniqueSubjects.length > 1 && (
-          <span className="rounded-full border border-white/30 bg-black/35 px-2 py-1 text-[10px] font-bold text-white backdrop-blur sm:px-2.5 sm:py-1.5 sm:text-xs">
-            +{uniqueSubjects.length - 1}
-          </span>
+        {uniqueSubjects.length > 0 && (
+          <>
+            <span
+              className="truncate rounded-full border border-white/40 bg-white/90 px-2 py-1 text-[10px] font-bold text-emerald-950 shadow-sm sm:px-3 sm:py-1.5 sm:text-xs"
+              title={uniqueSubjects.join("، ")}
+            >
+              {uniqueSubjects[0]}
+            </span>
+            {uniqueSubjects.length > 1 && (
+              <span className="rounded-full border border-white/30 bg-black/35 px-2 py-1 text-[10px] font-bold text-white backdrop-blur sm:px-2.5 sm:py-1.5 sm:text-xs">
+                +{uniqueSubjects.length - 1}
+              </span>
+            )}
+          </>
         )}
       </div>
 
+      {specialization && (
+        <span
+          className="absolute right-2 top-2 z-10 max-w-[45%] truncate rounded-full border border-white/25 bg-black/40 px-2 py-1 text-[10px] font-semibold text-white shadow-sm backdrop-blur sm:right-4 sm:top-4 sm:max-w-[40%] sm:px-3 sm:py-1.5 sm:text-xs"
+          title={`مدرس ${specialization}`}
+        >
+          مدرس {specialization}
+        </span>
+      )}
+
       {record.courseCount !== undefined && (
-        <span className="absolute right-2 top-2 z-10 rounded-full border border-white/25 bg-black/35 px-2 py-1 text-[10px] font-semibold text-white backdrop-blur sm:right-4 sm:top-4 sm:px-3 sm:py-1.5 sm:text-xs">
+        <span className="absolute right-2 top-10 z-10 rounded-full border border-white/25 bg-black/35 px-2 py-1 text-[10px] font-semibold text-white backdrop-blur sm:right-4 sm:top-14 sm:px-3 sm:py-1.5 sm:text-xs">
           {String(record.courseCount)} دورة
         </span>
       )}

@@ -9,7 +9,6 @@ import {
   GraduationCap,
   LoaderCircle,
   MessageCircle,
-  Phone,
   RefreshCw,
   X,
 } from "lucide-react";
@@ -31,6 +30,8 @@ import {
 
 import ApiQueryState from "../components/ApiQueryState";
 
+import { useConfirmation } from "../components/ConfirmationProvider";
+
 import SearchBar from "../components/SearchBar";
 
 import PersonAvatar from "../components/PersonAvatar";
@@ -38,6 +39,7 @@ import PersonAvatar from "../components/PersonAvatar";
 import CourseMetadataBadges from "../components/CourseMetadataBadges";
 
 import CourseTeacherAvatar from "../components/CourseTeacherAvatar";
+import EnrollmentContactActions from "../components/dashboard/EnrollmentContactActions";
 
 import { Skeleton, SkeletonText } from "../components/Skeleton";
 
@@ -55,6 +57,7 @@ import {
   enrollmentRecords,
   enrollmentRequestId,
   enrollmentStatus,
+  pendingEnrollmentRequestId,
 } from "../utils/courseEnrollments";
 
 import type { NavigateFn } from "../types";
@@ -253,16 +256,6 @@ function teacherIdOf(record: Record<string, unknown>): string {
   return id === undefined || id === null ? "" : String(id).trim();
 }
 
-function whatsappPhone(phone: string): string {
-  let digits = phone.replace(/\D/g, "");
-
-  if (digits.startsWith("00")) digits = digits.slice(2);
-
-  if (digits.startsWith("0")) digits = `20${digits.slice(1)}`;
-
-  return digits;
-}
-
 function unwrapApiResponse(value: unknown): unknown {
   let current = value;
 
@@ -305,24 +298,46 @@ function normalizeArabic(value: string): string {
     .trim();
 }
 
-function subjectValues(record: Record<string, unknown>): string[] {
+function subjectText(value: unknown): string {
+  const nested = asRecord(value);
+  const text =
+    nested?.name ?? nested?.subjectName ?? nested?.value ?? value;
+
+  return typeof text === "string" || typeof text === "number"
+    ? String(text).trim()
+    : "";
+}
+
+function teacherSpecializationOf(record: Record<string, unknown>): string {
+  const specialization =
+    record.specialization ??
+    record.specialty ??
+    record.subjectName ??
+    record.subject;
+
+  return (Array.isArray(specialization) ? specialization : [specialization])
+    .map(subjectText)
+    .filter(Boolean)
+    .join("، ");
+}
+
+function subjectValues(
+  record: Record<string, unknown>,
+  includeSpecialization = true,
+): string[] {
   const subjects = record.subjects ?? record.teachingSubjects;
 
   const values = Array.isArray(subjects)
-    ? subjects.map((subject) => {
-        const nested = asRecord(subject);
-
-        return String(nested?.name ?? nested?.subjectName ?? subject ?? "");
-      })
+    ? subjects.map(subjectText)
     : [];
 
-  const primary =
-    record.subjectName ??
-    record.subject ??
-    record.specialization ??
-    record.specialty;
+  const primary = record.subjectName ?? record.subject;
 
-  if (primary) values.unshift(String(primary));
+  if (primary) values.unshift(subjectText(primary));
+  if (includeSpecialization) {
+    const specialization = teacherSpecializationOf(record);
+    if (specialization) values.push(specialization);
+  }
 
   return [...new Set(values.map((value) => value.trim()).filter(Boolean))];
 }
@@ -396,6 +411,8 @@ export default function PublicCatalogPage({
 
   courseCatalog = false,
 }: PublicCatalogPageProps) {
+  const confirm = useConfirmation();
+
   const [page, setPage] = useState(1);
 
   const [reloadKey, setReloadKey] = useState(0);
@@ -1001,6 +1018,16 @@ export default function PublicCatalogPage({
   async function cancelEnrollmentRequest(courseId: string): Promise<void> {
     if (actionLoading) return;
 
+    const confirmed = await confirm({
+      title: "إلغاء طلب الالتحاق؟",
+      message: "هل أنت متأكد من سحب طلب الالتحاق؟ لن يعود الطلب قيد المراجعة.",
+      variant: "danger",
+      confirmText: "نعم، اسحب الطلب",
+      cancelText: "الاحتفاظ بالطلب",
+    });
+
+    if (!confirmed) return;
+
     setActionLoading(true);
     try {
       let requestId = pendingEnrollmentIds.get(courseId) ?? "";
@@ -1009,31 +1036,7 @@ export default function PublicCatalogPage({
           page: 1,
           pageSize: 100,
         });
-        const root = asRecord(response);
-        const nested = asRecord(root?.data);
-        const entries = Array.isArray(response)
-          ? response
-          : Array.isArray(root?.items)
-            ? root.items
-            : Array.isArray(root?.enrollments)
-              ? root.enrollments
-              : Array.isArray(nested?.items)
-                ? nested.items
-                : Array.isArray(nested?.enrollments)
-                  ? nested.enrollments
-                  : [];
-        const enrollment = entries.map(asRecord).find((entry) => {
-          const nestedCourse = asRecord(entry?.course);
-          return (
-            String(
-              entry?.courseId ??
-                nestedCourse?.id ??
-                nestedCourse?.courseId ??
-                "",
-            ) === courseId
-          );
-        });
-        requestId = String(enrollment?.id ?? enrollment?.enrollmentId ?? "");
+        requestId = pendingEnrollmentRequestId(response, courseId) ?? "";
       }
       if (!requestId) {
         throw new Error(
@@ -1161,14 +1164,27 @@ export default function PublicCatalogPage({
     ? visibleItems.length
     : (data?.totalCount ?? visibleItems.length);
 
-  const contactWhatsappPhone = whatsappPhone(contactPhone);
-
   const pendingContactCourse = Boolean(
     contactCourse &&
     pendingEnrollmentIds.has(
       String(contactCourse.id ?? contactCourse.courseId ?? ""),
     ),
   );
+  const contactCourseCoverValue = contactCourse
+    ? (contactCourse.coverImageUrl ??
+      contactCourse.thumbnailUrl ??
+      contactCourse.imageUrl)
+    : undefined;
+  const contactCourseCoverRecord = asRecord(contactCourseCoverValue);
+  const contactCourseCover =
+    typeof contactCourseCoverValue === "string"
+      ? contactCourseCoverValue
+      : String(
+          contactCourseCoverRecord?.url ?? contactCourseCoverRecord?.src ?? "",
+        );
+  const contactCourseCoverUrl = contactCourseCover
+    ? resolveApiImageUrl(contactCourseCover, 960)
+    : "";
 
   const submitSearch = () => {
     const nextSearch = searchInput.trim();
@@ -1904,8 +1920,11 @@ export default function PublicCatalogPage({
                       );
 
                       const teacherSubjects = personCards
-                        ? subjectValues(record)
+                        ? subjectValues(record, false)
                         : [];
+                      const teacherSpecialization = personCards
+                        ? teacherSpecializationOf(record)
+                        : "";
 
                       const cover = String(
                         record.coverImageUrl ??
@@ -2168,24 +2187,33 @@ export default function PublicCatalogPage({
                               {/* تدرج خفيف فوق الصورة عشان الشارات تبان */}
                               <div className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-black/45 to-transparent" />
 
-                              {/* التخصص: فوق شمال */}
-                              <div className="absolute left-4 top-4 z-10 flex max-w-[70%] flex-wrap gap-1.5">
-                                <span
-                                  className="truncate rounded-full border border-white/40 bg-white/90 px-3 py-1.5 text-xs font-bold text-emerald-950 shadow-sm"
-                                  title={teacherSubjects.join("، ") || "التخصص"}
-                                >
-                                  {teacherSubjects[0] ?? "معلم على منصة وَعي"}
-                                </span>
-                                {teacherSubjects.length > 1 && (
-                                  <span className="rounded-full border border-white/30 bg-black/35 px-2.5 py-1.5 text-xs font-bold text-white backdrop-blur">
-                                    +{teacherSubjects.length - 1}
+                              {teacherSubjects.length > 0 && (
+                                <div className="absolute left-4 top-4 z-10 flex max-w-[70%] flex-wrap gap-1.5">
+                                  <span
+                                    className="truncate rounded-full border border-white/40 bg-white/90 px-3 py-1.5 text-xs font-bold text-emerald-950 shadow-sm"
+                                    title={teacherSubjects.join("، ")}
+                                  >
+                                    {teacherSubjects[0]}
                                   </span>
-                                )}
-                              </div>
+                                  {teacherSubjects.length > 1 && (
+                                    <span className="rounded-full border border-white/30 bg-black/35 px-2.5 py-1.5 text-xs font-bold text-white backdrop-blur">
+                                      +{teacherSubjects.length - 1}
+                                    </span>
+                                  )}
+                                </div>
+                              )}
 
-                              {/* عدد الدورات: فوق يمين */}
+                              {teacherSpecialization && (
+                                <span
+                                  className="absolute right-4 top-4 z-10 max-w-[55%] truncate rounded-full border border-white/25 bg-black/40 px-3 py-1.5 text-xs font-semibold text-white shadow-sm backdrop-blur"
+                                  title={`مدرس ${teacherSpecialization}`}
+                                >
+                                  مدرس {teacherSpecialization}
+                                </span>
+                              )}
+
                               {record.courseCount !== undefined && (
-                                <span className="absolute right-4 top-4 z-10 rounded-full border border-white/25 bg-black/35 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur">
+                                <span className="absolute right-4 top-14 z-10 rounded-full border border-white/25 bg-black/35 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur">
                                   {displayValue(record.courseCount)} دورة
                                 </span>
                               )}
@@ -2243,19 +2271,32 @@ export default function PublicCatalogPage({
                                     <Clock3 size={16} aria-hidden="true" />
                                     طلبك قيد المراجعة
                                   </button>
-                                  <button
-                                    type="button"
-                                    onClick={(event) => {
-                                      event.stopPropagation();
-                                      navigate?.("public:course-detail", {
-                                        courseId: courseIdentifierString,
-                                      });
-                                    }}
-                                    className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-nuwa-soft px-3 py-2.5 text-xs font-bold text-nuwa-deep transition hover:bg-nuwa-base hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nuwa-bright"
-                                  >
-                                    التفاصيل
-                                    <ArrowLeft size={13} aria-hidden="true" />
-                                  </button>
+                                  {isStudentViewer && (
+                                    <button
+                                      type="button"
+                                      disabled={actionLoading}
+                                      onClick={(event) => {
+                                        event.stopPropagation();
+                                        void cancelEnrollmentRequest(
+                                          courseIdentifierString,
+                                        );
+                                      }}
+                                      className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-danger/25 bg-danger/5 px-3 py-2.5 text-xs font-bold text-danger transition hover:bg-danger/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-danger/30 disabled:cursor-wait disabled:opacity-60"
+                                    >
+                                      {actionLoading ? (
+                                        <LoaderCircle
+                                          size={14}
+                                          className="animate-spin"
+                                          aria-hidden="true"
+                                        />
+                                      ) : (
+                                        <X size={14} aria-hidden="true" />
+                                      )}
+                                      {actionLoading
+                                        ? "جارٍ السحب..."
+                                        : "سحب الطلب"}
+                                    </button>
+                                  )}
                                 </div>
                               ) : (
                                 <button
@@ -2424,7 +2465,7 @@ export default function PublicCatalogPage({
       <AnimatePresence>
         {contactCourse && (
           <motion.div
-            className="fixed inset-0 z-[200] grid place-items-center overflow-hidden bg-emerald-950/55 p-2 backdrop-blur-sm sm:p-4"
+            className="fixed inset-0 z-[200] grid place-items-center overflow-y-auto bg-emerald-950/60 p-2 backdrop-blur-sm sm:p-4"
             role="presentation"
             onMouseDown={(event) => {
               if (event.target === event.currentTarget) {
@@ -2440,48 +2481,60 @@ export default function PublicCatalogPage({
               role="dialog"
               aria-modal="true"
               aria-labelledby="course-contact-title"
-              className="my-auto flex max-h-[calc(100dvh-1rem)] w-full max-w-4xl flex-col overflow-hidden overscroll-contain rounded-2xl border border-white/60 bg-surface shadow-2xl shadow-emerald-950/25 sm:max-h-[calc(100dvh-2rem)] sm:rounded-[28px] md:flex-row"
+              className="my-auto flex max-h-[calc(100dvh-1rem)] w-full max-w-4xl flex-col overflow-hidden overscroll-contain rounded-[24px] bg-surface shadow-2xl shadow-emerald-950/25 sm:max-h-[calc(100dvh-2rem)] sm:rounded-[28px] md:h-[min(34rem,calc(100dvh-3rem))] md:flex-row"
               initial={{ opacity: 0, y: 18, scale: 0.97 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 10, scale: 0.98 }}
               transition={{ duration: 0.2, ease: [0.2, 0.8, 0.2, 1] }}
             >
-              <div className="relative shrink-0 overflow-hidden bg-gradient-to-l from-nuwa-deep via-nuwa-base to-[#24865b] px-5 pb-4 pt-5 text-white sm:px-6 sm:pb-5 sm:pt-6 md:flex md:w-[40%] md:flex-col md:justify-center md:px-8">
+              <div className="relative min-h-44 shrink-0 overflow-hidden bg-gradient-to-l from-nuwa-deep via-nuwa-base to-[#24865b] px-5 pb-5 pt-5 text-white sm:min-h-48 sm:px-7 sm:pb-7 sm:pt-6 md:min-h-0 md:w-[42%] md:px-8 md:py-8">
+                {contactCourseCoverUrl && (
+                  <img
+                    src={contactCourseCoverUrl}
+                    alt=""
+                    loading="lazy"
+                    decoding="async"
+                    className="absolute inset-0 size-full object-cover"
+                  />
+                )}
+                <div className="absolute inset-0 bg-gradient-to-t from-emerald-950/90 via-emerald-950/45 to-emerald-950/20" />
                 <span
                   aria-hidden="true"
-                  className="absolute -left-7 -top-14 size-36 rounded-full border-[18px] border-white/10"
+                  className="pointer-events-none absolute -left-7 -top-14 size-36 rounded-full border-[18px] border-white/10"
                 />
                 <button
                   type="button"
                   onClick={closeEnrollmentContact}
                   aria-label="إغلاق نافذة التواصل"
-                  className="absolute left-4 top-4 z-10 grid size-9 place-items-center rounded-xl border border-white/20 bg-white/10 text-white transition hover:bg-white/20"
+                  className="absolute left-4 top-4 z-10 grid size-9 place-items-center rounded-xl border border-white/20 bg-emerald-950/35 text-white transition hover:bg-emerald-950/55"
                 >
                   <X size={18} />
                 </button>
-                <span className="relative inline-flex size-10 items-center justify-center rounded-xl bg-white/15 text-emerald-100 ring-1 ring-white/15 sm:size-12 sm:rounded-2xl">
-                  <MessageCircle size={21} className="sm:size-6" />
-                </span>
-                <p className="relative mt-4 text-xs font-semibold text-white/75">
-                  {pendingContactCourse
-                    ? "طلبك قيد المراجعة"
-                    : "طلب الالتحاق بالدورة"}
-                </p>
-                <h2
-                  id="course-contact-title"
-                  className="relative mt-1 line-clamp-2 text-xl font-bold"
-                >
-                  {titleOf(contactCourse)}
-                </h2>
-                <p className="relative mt-2 text-xs leading-5 text-white/75 sm:text-sm sm:leading-6">
-                  {pendingContactCourse
-                    ? "طلبك وصل للمعلم وهو قيد المراجعة. تواصل معه عبر واتساب لتسريع العملية."
-                    : "أرسل طلبك للمعلم أولًا، ثم تواصل معه عبر واتساب لإتمام الدفع."}
-                </p>
+                <div className="relative z-[1] flex h-full flex-col justify-end pt-12">
+                  <span className="inline-flex size-11 items-center justify-center rounded-xl bg-white/15 text-emerald-100 ring-1 ring-white/15 backdrop-blur-sm sm:size-12 sm:rounded-2xl">
+                    <MessageCircle size={22} />
+                  </span>
+                  <p className="mt-4 text-sm font-semibold text-white/80">
+                    {pendingContactCourse
+                      ? "طلبك قيد المراجعة"
+                      : "طلب الالتحاق بالدورة"}
+                  </p>
+                  <h2
+                    id="course-contact-title"
+                    className="mt-1 line-clamp-2 text-2xl font-bold leading-tight sm:text-3xl"
+                  >
+                    {titleOf(contactCourse)}
+                  </h2>
+                  <p className="mt-3 max-w-md text-sm leading-6 text-white/85">
+                    {pendingContactCourse
+                      ? "طلبك وصل للمعلم وهو قيد المراجعة. تواصل معه عبر واتساب لتسريع العملية."
+                      : "أرسل طلبك للمعلم، ثم تواصل معه عبر واتساب لإتمام الدفع واعتماد اشتراكك."}
+                  </p>
+                </div>
               </div>
 
-              <div className="min-h-0 space-y-3 overflow-y-auto overscroll-contain p-4 sm:space-y-4 sm:p-5 md:flex-1 md:p-7">
-                <div className="flex items-center gap-3 rounded-2xl border border-stroke bg-white p-3 sm:p-4">
+              <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 sm:space-y-5 sm:p-6 md:p-8">
+                <div className="flex items-center gap-3 rounded-2xl border border-stroke bg-white p-4 sm:p-5">
                   <CourseTeacherAvatar
                     course={contactCourse}
                     name={teacherNameOf(contactCourse) ?? "معلم الدورة"}
@@ -2496,7 +2549,7 @@ export default function PublicCatalogPage({
                   </div>
                 </div>
 
-                <ol className="grid gap-2 rounded-2xl border border-stroke bg-white p-3 text-xs sm:gap-3 sm:p-4 sm:text-sm">
+                <ol className="grid gap-3 rounded-2xl border border-stroke bg-white p-4 text-sm sm:gap-4 sm:p-5">
                   <li className="flex items-start gap-3">
                     <span className="grid size-6 shrink-0 place-items-center rounded-full bg-nuwa-soft text-[11px] font-extrabold text-nuwa-base sm:size-7 sm:text-xs">
                       ١
@@ -2519,114 +2572,38 @@ export default function PublicCatalogPage({
                   </li>
                 </ol>
 
-                {contactLoading ? (
-                  <div
-                    aria-live="polite"
-                    className="flex min-h-16 items-center justify-center gap-2 rounded-2xl border border-stroke bg-canvas/60 text-sm font-semibold text-ink-muted"
-                  >
-                    <LoaderCircle size={18} className="animate-spin" />
-                    جارٍ تحميل رقم التواصل...
-                  </div>
-                ) : contactPhone ? (
-                  <div className="rounded-2xl border border-emerald-900/10 bg-emerald-50/70 p-3 sm:p-4">
-                    <p className="text-xs font-semibold text-ink-muted">
-                      رقم التواصل عبر واتساب
-                    </p>
-                    <a
-                      href={`tel:${contactPhone.replace(/[^\d+]/g, "")}`}
-                      dir="ltr"
-                      className="mt-1 inline-flex items-center gap-2 text-lg font-bold tabular-nums text-ink transition hover:text-nuwa-base"
-                    >
-                      <Phone size={17} className="text-nuwa-base" />
-                      {contactPhone}
-                    </a>
-                  </div>
-                ) : (
-                  <div
-                    role={contactError ? "alert" : "status"}
-                    className={`rounded-2xl border p-4 text-sm leading-6 ${
-                      contactError
-                        ? "border-danger/20 bg-danger-light text-danger"
-                        : "border-warning/25 bg-warning-light text-ink"
-                    }`}
-                  >
-                    {contactError ||
-                      "لم يضف المعلم رقم واتساب للتواصل بعد. يرجى المحاولة لاحقاً أو التواصل مع إدارة المنصة."}
-                    {contactError && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          void openEnrollmentContact(contactCourse)
-                        }
-                        className="mt-2 block font-bold underline"
-                      >
-                        إعادة المحاولة
-                      </button>
-                    )}
-                  </div>
-                )}
-
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const id = String(
-                        contactCourse.id ?? contactCourse.courseId,
-                      );
-                      if (pendingEnrollmentIds.has(id))
-                        void cancelEnrollmentRequest(id);
-                      else void requestContactEnrollment();
-                    }}
-                    disabled={
-                      contactRequestLoading ||
-                      (contactRequestSent &&
-                        !pendingEnrollmentIds.has(
-                          String(contactCourse.id ?? contactCourse.courseId),
-                        )) ||
-                      actionLoading ||
-                      (contactCourse.id == null &&
-                        contactCourse.courseId == null)
-                    }
-                    className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-nuwa-base px-3 py-2.5 text-xs font-bold leading-5 text-white shadow-sm transition hover:-translate-y-0.5 hover:bg-nuwa-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nuwa-bright focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 sm:min-h-12 sm:px-4 sm:py-3 sm:text-sm"
-                  >
-                    {contactRequestLoading ? (
-                      <LoaderCircle size={17} className="animate-spin" />
-                    ) : (
-                      <MessageCircle size={17} />
-                    )}
-                    {contactRequestLoading || actionLoading
+                <EnrollmentContactActions
+                  phone={contactPhone}
+                  loading={contactLoading}
+                  error={contactError}
+                  onRetry={() => void openEnrollmentContact(contactCourse)}
+                  onPrimaryAction={() => {
+                    const id = String(
+                      contactCourse.id ?? contactCourse.courseId,
+                    );
+                    if (pendingEnrollmentIds.has(id))
+                      void cancelEnrollmentRequest(id);
+                    else void requestContactEnrollment();
+                  }}
+                  primaryLabel={
+                    contactRequestLoading || actionLoading
                       ? "جارٍ معالجة الطلب..."
-                      : pendingEnrollmentIds.has(
-                            String(contactCourse.id ?? contactCourse.courseId),
-                          )
+                      : pendingContactCourse
                         ? "سحب طلب الالتحاق"
                         : contactRequestSent
                           ? "تم إرسال طلب الالتحاق"
-                          : "طلب الالتحاق بالدورة"}
-                  </button>
-                  {contactPhone && contactWhatsappPhone ? (
-                    <a
-                      href={`https://wa.me/${contactWhatsappPhone}?text=${encodeURIComponent(
-                        `السلام عليكم، أرسلت طلب الالتحاق بدورة ${titleOf(contactCourse)} وأرغب في إتمام الدفع.`,
-                      )}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#16855b] px-3 py-2.5 text-xs font-bold leading-5 text-white shadow-sm transition hover:-translate-y-0.5 hover:bg-[#116b49] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#16855b] focus-visible:ring-offset-2 sm:min-h-12 sm:px-4 sm:py-3 sm:text-sm"
-                    >
-                      <MessageCircle size={18} />
-                      تواصل مع المعلم واتساب
-                    </a>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled
-                      className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-[#16855b] px-3 py-2.5 text-xs font-bold leading-5 text-white opacity-50 sm:min-h-12 sm:px-4 sm:py-3 sm:text-sm"
-                    >
-                      <MessageCircle size={18} />
-                      رقم واتساب غير متاح
-                    </button>
-                  )}
-                </div>
+                          : "طلب الالتحاق بالدورة"
+                  }
+                  primaryLoading={contactRequestLoading || actionLoading}
+                  primaryDisabled={
+                    (contactRequestSent && !pendingContactCourse) ||
+                    (contactCourse.id == null &&
+                      contactCourse.courseId == null)
+                  }
+                  pending={pendingContactCourse}
+                  complete={contactRequestSent && !pendingContactCourse}
+                  whatsappMessage={`السلام عليكم، أرسلت طلب الالتحاق بدورة ${titleOf(contactCourse)} وأرغب في إتمام الدفع.`}
+                />
                 {contactRequestMessage && (
                   <p
                     role={contactRequestSent ? "status" : "alert"}

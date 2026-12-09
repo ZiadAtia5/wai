@@ -424,9 +424,9 @@ export default function TeacherPlatformPage({
                 <span className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-3 py-1.5 text-[11px] font-semibold backdrop-blur sm:text-xs">
                   <GraduationCap size={15} aria-hidden="true" />
                   <span className="truncate">
-                    {teacherSpecialization ||
-                      subjectNames.join("، ") ||
-                      "معلم على منصة وَعي"}
+                    {teacherSpecialization
+                      ? `مدرس ${teacherSpecialization}`
+                      : subjectNames.join("، ") || "معلم على منصة وَعي"}
                   </span>
                 </span>
                 <p
