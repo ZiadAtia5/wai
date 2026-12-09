@@ -1444,16 +1444,14 @@ export default function RoleForms({
     let createResponse: unknown
 
     const created = await mutate(async () => {
-      createResponse = await adminApi.createSubject({
+      createResponse = await teachersApi.proposeSubject({
         name,
 
         academicYear,
+      });
 
-        isActive: true,
-      })
-
-      return createResponse
-    }, "ØªÙ…Øª Ø¥Ø¶Ø§ÙØ© Ø§Ù„Ù…Ø§Ø¯Ø©.")
+      return createResponse;
+    }, "تم إرسال اقتراح المادة للمراجعة.");
 
     if (!created) return
 
@@ -1461,59 +1459,22 @@ export default function RoleForms({
 
     setAddingSubject(false)
 
-    const response = asRecord(unwrapApiResponse(createResponse))
-    const responseSubject = asRecord(response.subject ?? response.data)
-    const responseId =
-      response.id ??
-      response.subjectId ??
-      responseSubject.id ??
-      responseSubject.subjectId
+    const response = asRecord(unwrapApiResponse(createResponse));
+    const subject = asRecord(response.subject ?? response);
+    const id = subject.id ?? response.id;
 
-    try {
-      const refreshed = listFrom(await subjectsApi.list())
-
-      setSubjects(refreshed)
-
-      const createdSubject = refreshed.find(
-        (subject) =>
-          String(subject.name ?? subject.title ?? "")
-            .trim()
-
-            .toLocaleLowerCase() === name.toLocaleLowerCase() &&
-          subjectYearValue(subject) === academicYear,
-      )
-
-      const id = createdSubject?.id ?? responseId
-
-      if (id !== undefined && id !== null) {
-        setSelectedSubjectId(String(id))
-        if (!createdSubject) {
-          setSubjects((current) => [
-            ...current,
-            { id, name, academicYear, isActive: true },
-          ])
-        }
-      } else {
-        onFeedback(
-          "ØªÙ…Øª Ø¥Ø¶Ø§ÙØ© Ø§Ù„Ù…Ø§Ø¯Ø©ØŒ Ù„ÙƒÙ† Ø£Ø¹Ø¯ Ø§Ø®ØªÙŠØ§Ø±Ù‡Ø§ Ù…Ù† Ø§Ù„Ù‚Ø§Ø¦Ù…Ø©.",
-        )
-      }
-    } catch (cause) {
-      if (responseId !== undefined && responseId !== null) {
-        setSelectedSubjectId(String(responseId))
-        setSubjects((current) => [
-          ...current.filter(
-            (subject) => String(subject.id) !== String(responseId),
-          ),
-          { id: responseId, name, academicYear, isActive: true },
-        ])
-      }
-
+    if (subject.isApproved === true && id !== undefined && id !== null) {
+      setSubjects((current) => [
+        ...current.filter((item) => String(item.id) !== String(id)),
+        subject,
+      ]);
+      setSelectedSubjectId(String(id));
+      onFeedback("تم اعتماد المادة واختيارها للدورة.");
+    } else {
+      setSelectedSubjectId("");
       onFeedback(
-        cause instanceof Error
-          ? cause.message
-          : "ØªÙ…Øª Ø¥Ø¶Ø§ÙØ© Ø§Ù„Ù…Ø§Ø¯Ø© ÙˆØªØ¹Ø°Ø± ØªØ­Ø¯ÙŠØ« Ø§Ù„Ù‚Ø§Ø¦Ù…Ø©.",
-      )
+        "تم إرسال المادة للمراجعة. ستظهر في قائمة المواد بعد اعتمادها، وبعدها يمكنك إنشاء الدورة بها.",
+      );
     }
   }
 
@@ -2541,7 +2502,7 @@ export default function RoleForms({
                       disabled={busy || !newSubjectName.trim() || !years.length}
                       className="rounded-lg bg-nuwa-base px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      إضافة المادة واختيارها
+                      إرسال المادة للمراجعة
                     </button>
                     <button
                       type="button"

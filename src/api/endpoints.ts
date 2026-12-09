@@ -206,6 +206,9 @@ export const teachersApi = {
   coursesMine: (query: PageQuery = {}) =>
     get<unknown>(`/teachers/me/courses${queryString(query)}`),
 
+  proposeSubject: (body: ApiObject) =>
+    post<unknown>("/teachers/me/subjects", body),
+
   createCourse: (body: ApiObject) =>
     post<unknown>("/teachers/me/courses", body),
 
