@@ -21,6 +21,8 @@ import StudentDetailDialog from "./StudentDetailDialog"
 
 import { AnimatedBar, AnimatedNumber } from "./DashboardMotion"
 
+import { countLabel, nounForms } from "../../utils/format"
+
 import { useApiQuery } from "../../hooks/useApiQuery"
 
 import {
@@ -665,8 +667,8 @@ export default function TeacherStudentProgress() {
                     {selectedSubjectInfo.name}
                   </h3>
                   <p className="text-xs text-ink-muted">
-                    {overview.length} طالب · {selectedSubjectInfo.courseCount}{" "}
-                    دورات
+                    {countLabel(overview.length, nounForms.student)} ·{" "}
+                    {countLabel(selectedSubjectInfo.courseCount, nounForms.course)}
                   </p>
                 </div>
               </div>
@@ -833,7 +835,7 @@ export default function TeacherStudentProgress() {
                                               null && (
                                               <p className="mt-1 text-[11px] text-ink-muted">
                                                 {enrollment.completedLessons} من{" "}
-                                                {enrollment.totalLessons} درس
+                                                {enrollment.totalLessons} دروس
                                               </p>
                                             )}
                                         </div>
@@ -858,7 +860,55 @@ export default function TeacherStudentProgress() {
                                 نتائج الاختبارات
                               </h3>
                               {student.attempts.length ? (
-                                <div className="overflow-x-auto rounded-xl border border-stroke bg-white">
+                                <>
+                                  <div className="grid gap-2 sm:hidden">
+                                    {student.attempts.map((attempt) => (
+                                      <div
+                                        key={`${attempt.courseId}-${attempt.quizTitle}-${attempt.submittedAt}`}
+                                        className="rounded-xl border border-stroke bg-white p-3"
+                                      >
+                                        <p className="font-semibold text-ink">
+                                          {attempt.courseTitle}
+                                        </p>
+                                        <p className="mt-1 text-xs text-ink-muted">
+                                          {attempt.quizTitle}
+                                        </p>
+                                        <dl className="mt-3 grid grid-cols-2 gap-2 text-xs">
+                                          <div>
+                                            <dt className="text-ink-muted">
+                                              الدرجة
+                                            </dt>
+                                            <dd className="mt-0.5 font-bold tabular-nums text-ink">
+                                              {attempt.score === null
+                                                ? "غير متاح"
+                                                : attempt.totalScore === null
+                                                  ? attempt.score
+                                                  : `${attempt.score} / ${attempt.totalScore}`}
+                                            </dd>
+                                          </div>
+                                          <div>
+                                            <dt className="text-ink-muted">
+                                              النسبة
+                                            </dt>
+                                            <dd className="mt-0.5 text-ink">
+                                              {attempt.percentage === null
+                                                ? "—"
+                                                : `${Math.round(attempt.percentage)}٪`}
+                                            </dd>
+                                          </div>
+                                          <div className="col-span-2">
+                                            <dt className="text-ink-muted">
+                                              التسليم
+                                            </dt>
+                                            <dd className="mt-0.5 text-ink">
+                                              {attempt.submittedAt}
+                                            </dd>
+                                          </div>
+                                        </dl>
+                                      </div>
+                                    ))}
+                                  </div>
+                                  <div className="hidden overflow-x-auto rounded-xl border border-stroke bg-white sm:block">
                                   <table className="w-full min-w-[600px] text-start text-sm">
                                     <thead className="bg-canvas text-xs text-ink-muted">
                                       <tr>
@@ -909,6 +959,7 @@ export default function TeacherStudentProgress() {
                                     </tbody>
                                   </table>
                                 </div>
+                                </>
                               ) : (
                                 <p className="rounded-xl border border-dashed border-stroke-strong bg-white p-4 text-sm text-ink-muted">
                                   لا توجد محاولات اختبار مسجلة لهذا الطالب.

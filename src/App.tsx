@@ -287,6 +287,12 @@ function AppLayout() {
       (location.state as { from?: unknown } | null)?.from,
     )
 
+    if (params?.returnTo) {
+      routerNavigate(target, { state: { from: params.returnTo } })
+
+      return
+    }
+
     if (nextView === "dashboard" && !getAuthToken()) {
       routerNavigate("/login", { state: { from: target } })
 
@@ -361,13 +367,23 @@ function AppLayout() {
 
                     <Route
                       path="/login"
-                      element={<AuthPage mode="login" navigate={navigate} />}
+                      element={
+                        <AuthPage
+                          mode="login"
+                          navigate={navigate}
+                          returnTo={requestedFrom}
+                        />
+                      }
                     />
 
                     <Route
                       path="/register"
                       element={
-                        <AuthPage mode="register" navigate={navigate} />
+                        <AuthPage
+                          mode="register"
+                          navigate={navigate}
+                          returnTo={requestedFrom}
+                        />
                       }
                     />
 

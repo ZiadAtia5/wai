@@ -174,6 +174,8 @@ export function PasswordField({
   pattern,
 
   title,
+
+  errorText,
 }: {
   label: string
 
@@ -190,12 +192,15 @@ export function PasswordField({
   pattern?: string
 
   title?: string
+
+  errorText?: string
 }) {
   return (
     <label className="grid min-w-0 gap-1.5 text-sm font-semibold text-ink">
       {label}
       <span className="relative">
         <input
+          ref={(element) => element?.setCustomValidity(errorText ?? "")}
           name={name}
           type={visible ? "text" : "password"}
           required
@@ -204,7 +209,9 @@ export function PasswordField({
           title={title}
           autoComplete={autoComplete}
           onChange={(event) => onChange?.(event.currentTarget.value)}
-          className={`${inputClass} pe-11`}
+          aria-invalid={Boolean(errorText)}
+          aria-describedby={errorText ? `${name}-error` : undefined}
+          className={`${inputClass} pe-11 ${errorText ? "border-rose-400 focus:border-rose-500 focus:ring-rose-500/10" : ""}`}
         />
         <button
           type="button"
@@ -215,6 +222,15 @@ export function PasswordField({
           {visible ? <EyeOff size={17} /> : <Eye size={17} />}
         </button>
       </span>
+      {errorText && (
+        <span
+          id={`${name}-error`}
+          role="alert"
+          className="text-xs font-medium text-rose-600"
+        >
+          {errorText}
+        </span>
+      )}
     </label>
   )
 }

@@ -37,6 +37,9 @@ interface AuthPageProps {
   mode: "login" | "register"
 
   navigate: NavigateFn
+
+  /** Path to reopen after signing in (a course the guest wanted to enroll in). */
+  returnTo?: string
 }
 
 function comparablePhone(value: string): string {
@@ -55,7 +58,11 @@ function comparablePhone(value: string): string {
   return digits.startsWith("0") ? digits.slice(1) : digits
 }
 
-export default function AuthPage({ mode, navigate }: AuthPageProps) {
+export default function AuthPage({
+  mode,
+  navigate,
+  returnTo,
+}: AuthPageProps) {
   const isLogin = mode === "login"
 
   const [busy, setBusy] = useState(false)
@@ -77,6 +84,8 @@ export default function AuthPage({ mode, navigate }: AuthPageProps) {
   const [academicYearsLoading, setAcademicYearsLoading] = useState(!isLogin)
 
   const [success, setSuccess] = useState("")
+
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
 
   useEffect(() => {
     if (isLogin) {
@@ -110,6 +119,8 @@ export default function AuthPage({ mode, navigate }: AuthPageProps) {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+
+    setFieldErrors({})
 
     const form = event.currentTarget
 
@@ -167,6 +178,10 @@ export default function AuthPage({ mode, navigate }: AuthPageProps) {
           validationMessage = "أدخل البريد الإلكتروني بالتنسيق الصحيح."
         } else if (firstInvalidField.validity.tooShort) {
           validationMessage = "كلمة المرور يجب ألا تقل عن 8 أحرف."
+        }
+
+        if (firstInvalidField.name) {
+          setFieldErrors({ [firstInvalidField.name]: validationMessage })
         }
 
         notifyError(new Error(validationMessage))
@@ -359,6 +374,12 @@ export default function AuthPage({ mode, navigate }: AuthPageProps) {
         isLogin ? "تم تسجيل الدخول بنجاح." : "تم إنشاء الحساب بنجاح.",
       )
 
+      if (returnTo) {
+        window.location.assign(returnTo)
+
+        return
+      }
+
       navigate("dashboard")
     } catch (error) {
       const loginErrorMessage =
@@ -377,6 +398,24 @@ export default function AuthPage({ mode, navigate }: AuthPageProps) {
             "حسابك قيد المراجعة ولم يتم تفعيله بعد. يُرجى المحاولة بعد اعتماد الحساب من الإدارة.",
           ),
         )
+
+        return
+      }
+
+      const wrongCredentials =
+        isLogin &&
+        ((error instanceof ApiError &&
+          (error.status === 401 || error.status === 400)) ||
+          /invalid|incorrect|credential|password|unauthor|كلمة المرور|بيانات الدخول/i.test(
+            error instanceof Error ? error.message : "",
+          ))
+
+      if (wrongCredentials) {
+        const message = "البريد الإلكتروني أو كلمة المرور غير صحيحة."
+
+        setFieldErrors({ email: message, password: message })
+
+        notifyError(new Error(message))
 
         return
       }
@@ -523,6 +562,7 @@ export default function AuthPage({ mode, navigate }: AuthPageProps) {
                       placeholder="name@example.com"
                       autoComplete="email"
                       className="sm:col-span-2"
+                      errorText={fieldErrors.email}
                     />
 
                     {isLogin && (
@@ -533,6 +573,7 @@ export default function AuthPage({ mode, navigate }: AuthPageProps) {
                         toggle={() => setShowPassword((value) => !value)}
                         onChange={setPasswordValue}
                         autoComplete="current-password"
+                        errorText={fieldErrors.password}
                       />
                     )}
 

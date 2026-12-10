@@ -13,6 +13,8 @@ export interface NavigateParams {
   teacherId?: string;
   search?: string;
   section?: string;
+  /** Where to send the person back after signing in. */
+  returnTo?: string;
   replace?: boolean;
 }
 
