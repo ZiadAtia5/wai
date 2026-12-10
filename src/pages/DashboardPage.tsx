@@ -30,7 +30,7 @@ import {
   X,
 } from "lucide-react"
 
-import { domMax, LazyMotion, m } from "framer-motion"
+import { domMax, LazyMotion, m, useReducedMotion } from "framer-motion"
 
 import {
   ApiError,
@@ -72,10 +72,7 @@ import PersonAvatar from "../components/PersonAvatar"
 
 import { Skeleton, SkeletonIcon, SkeletonText } from "../components/Skeleton"
 
-import {
-  RecordGridSkeleton,
-  StatGridSkeleton,
-} from "../components/loading/SkeletonLayouts"
+import { RecordGridSkeleton } from "../components/loading/SkeletonLayouts"
 
 import { getAcademicYears, type AcademicYearResponse } from "../api/catalog"
 
@@ -936,6 +933,168 @@ function getAdminMetrics(data: unknown) {
   return metrics.slice(0, 6)
 }
 
+interface OverviewMetric {
+  key: string
+  label: string
+  value: string | number
+  Icon: typeof LayoutDashboard
+  targetSection?: string
+}
+
+function prioritizeOverviewMetrics<T extends { key: string; label: string }>(
+  metrics: T[],
+): T[] {
+  const priority = (metric: T) => {
+    const key = `${metric.key} ${metric.label}`.toLowerCase()
+    if (/total.?students|student.?count|إجمالي الطلاب/.test(key)) return 0
+    if (/total.?courses|course.?count|إجمالي الدورات/.test(key)) return 1
+    if (/teacher|معلم/.test(key)) return 2
+    if (/pending|request|enroll|انتظار|طلب/.test(key)) return 3
+    return 4
+  }
+
+  return [...metrics].sort((left, right) => priority(left) - priority(right))
+}
+
+function overviewMetricTarget(key: string, label: string): string | undefined {
+  const metric = `${key} ${label}`.toLowerCase()
+  if (/enroll|request|التحاق|طلبات/.test(metric)) return "enrollments"
+  if (/pending|await|انتظار|قيد المراجعة/.test(metric)) return "pending"
+  if (/teacher|معلم/.test(metric)) return "teachers"
+  if (/student|طالب/.test(metric)) return "students"
+  if (/course|دورة|كورسات/.test(metric)) return "courses"
+  if (/subject|مادة/.test(metric)) return "subjects"
+  return undefined
+}
+
+function OverviewMetricGrid({
+  metrics,
+  onNavigate,
+}: {
+  metrics: OverviewMetric[]
+  onNavigate?: (section: string) => void
+}) {
+  const reduceMotion = useReducedMotion()
+  const [selectedMetricKey, setSelectedMetricKey] = useState<string | null>(null)
+
+  if (!metrics.length) return null
+
+  const cards = metrics.slice(0, 4)
+
+  return (
+    <LazyMotion features={domMax}>
+      <dl
+        dir="rtl"
+        className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4"
+      >
+        {cards.map(({ key, label, value, Icon, targetSection }, index) => {
+          const primary = index === 0
+          const selected = selectedMetricKey === key
+
+          return (
+            <m.div
+              key={key}
+              role="button"
+              tabIndex={0}
+              aria-pressed={selected}
+              onClick={() => {
+                setSelectedMetricKey((current) => (current === key ? null : key))
+                if (targetSection) onNavigate?.(targetSection)
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault()
+                  setSelectedMetricKey((current) =>
+                    current === key ? null : key,
+                  )
+                  if (targetSection) onNavigate?.(targetSection)
+                }
+              }}
+              initial={reduceMotion ? false : { opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              whileHover={reduceMotion ? undefined : { y: -4 }}
+              whileTap={reduceMotion ? undefined : { scale: 0.99 }}
+              transition={{ duration: 0.35, delay: reduceMotion ? 0 : index * 0.06 }}
+              className={`group relative isolate flex min-h-[148px] cursor-pointer flex-col overflow-hidden rounded-[20px] border p-3 shadow-sm outline-none transition-[border-color,box-shadow] duration-300 focus-visible:ring-2 focus-visible:ring-neutral-400 focus-visible:ring-offset-2 hover:border-nuwa-base hover:shadow-nuwa sm:min-h-[166px] sm:p-5 ${
+                primary
+                  ? "border-nuwa-deep bg-gradient-to-br from-nuwa-deep to-nuwa-base text-white shadow-nuwa-md"
+                  : "border-stroke bg-white text-ink"
+              }`}
+            >
+              {primary && (
+                <>
+                  <span
+                    aria-hidden="true"
+                    className="absolute -left-8 -top-10 -z-10 size-32 rounded-full bg-white/[0.08]"
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="absolute -bottom-14 right-1/3 -z-10 size-36 rounded-full border-[18px] border-white/[0.06]"
+                  />
+                </>
+              )}
+              <div className="flex items-start justify-between gap-2">
+                <dt
+                  className={`min-w-0 break-words pt-1 text-xs font-semibold leading-5 sm:text-sm ${
+                    primary ? "text-white/80" : "text-ink-muted"
+                  }`}
+                >
+                  {label}
+                </dt>
+                <span
+                  aria-hidden="true"
+                  className={`grid size-8 shrink-0 place-items-center rounded-full ${
+                    primary
+                      ? selected
+                        ? "bg-neutral-300 text-neutral-800"
+                        : "bg-white text-nuwa-deep group-hover:bg-neutral-300 group-hover:text-neutral-800"
+                      : selected
+                        ? "border border-nuwa-base bg-nuwa-base text-white"
+                        : "border border-stroke bg-canvas text-ink-muted group-hover:border-nuwa-base group-hover:bg-nuwa-base group-hover:text-white"
+                  } transition-colors duration-300`}
+                >
+                  <ArrowUpLeft
+                    size={15}
+                    strokeWidth={2.2}
+                    className={`transition-transform duration-300 ease-out group-hover:-translate-y-0.5 group-hover:-translate-x-0.5 group-focus-visible:-translate-y-0.5 group-focus-visible:-translate-x-0.5 group-active:scale-90 ${selected ? "-translate-y-0.5 -translate-x-0.5" : ""}`}
+                  />
+                </span>
+              </div>
+              <div className="mt-auto">
+                <dd
+                  className={`mt-3 break-words text-3xl font-bold leading-none tabular-nums tracking-tight sm:text-4xl ${
+                    primary ? "text-white" : "text-ink"
+                  }`}
+                >
+                  <AnimatedNumber value={value} />
+                </dd>
+                <div
+                  className={`mt-3 flex items-center gap-1.5 text-[11px] font-medium ${
+                    primary ? "text-white/70" : "text-ink-muted"
+                  }`}
+                >
+                  <Icon size={13} aria-hidden="true" />
+                  <span>القيمة الحالية</span>
+                </div>
+              </div>
+            </m.div>
+          )
+        })}
+      </dl>
+    </LazyMotion>
+  )
+}
+
+function OverviewMetricGridSkeleton() {
+  return (
+    <div className="grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4">
+      {[0, 1, 2, 3].map((item) => (
+        <Skeleton key={item} className="min-h-[148px] rounded-[20px] sm:min-h-[166px]" />
+      ))}
+    </div>
+  )
+}
+
 /**
  * Each section explains its own emptiness. One shared sentence ("no data
  * available") told people nothing about what they were looking at.
@@ -988,7 +1147,7 @@ function DashboardOverviewSkeleton({ student = false }: { student?: boolean }) {
         <Skeleton className="mt-2 h-4 w-full max-w-xl bg-white/20" />
       </div>
       <div className="p-4 sm:p-6">
-        <StatGridSkeleton count={student ? 3 : 4} />
+        <OverviewMetricGridSkeleton />
         <div className="mt-5 rounded-2xl border border-stroke bg-white p-4 sm:p-6">
           <Skeleton className="h-6 w-48" />
           <Skeleton className="mt-2 h-4 w-64 max-w-full" />
@@ -1039,7 +1198,7 @@ function AdminStatsSkeleton() {
         <Skeleton className="mt-2 h-4 w-full max-w-xl bg-white/20" />
       </div>
       <div className="p-4 sm:p-6">
-        <StatGridSkeleton count={6} />
+        <OverviewMetricGridSkeleton />
         <div className="mt-6 rounded-2xl border border-stroke bg-white p-4 sm:p-6">
           <Skeleton className="h-6 w-48" />
           <Skeleton className="mt-2 h-4 w-64 max-w-full" />
@@ -1574,6 +1733,89 @@ export default function DashboardPage({
     role.includes("admin") && activeKey === "stats"
       ? getAdminMetrics(responseData)
       : []
+
+  const teacherOverviewMetrics: OverviewMetric[] = (() => {
+    const metrics: OverviewMetric[] = teacherStats.map(([key, value]) => {
+      const metricKey = key.toLowerCase()
+      const Icon = /pending|request|enroll/.test(metricKey)
+        ? ClipboardList
+        : /student/.test(metricKey)
+          ? UsersRound
+          : /course/.test(metricKey)
+            ? BookOpenCheck
+            : LayoutDashboard
+
+      return {
+        key,
+        label: fieldLabels[key] ?? "مؤشر إضافي",
+        value: formatValue(key, value),
+        Icon,
+        targetSection: overviewMetricTarget(key, fieldLabels[key] ?? ""),
+      }
+    })
+
+    const totalStudents = teacherStats.find(([key]) =>
+      /total.?students|students.?count/i.test(key),
+    )?.[1]
+    const totalCourses = teacherStats.find(([key]) =>
+      /total.?courses|courses.?count/i.test(key),
+    )?.[1]
+
+    if (
+      metrics.length < 4 &&
+      typeof totalStudents === "number" &&
+      typeof totalCourses === "number" &&
+      totalCourses > 0
+    ) {
+      metrics.push({
+        key: "averageStudentsPerCourse",
+        label: "متوسط الطلاب لكل دورة",
+        value: Number((totalStudents / totalCourses).toFixed(1)),
+        Icon: UsersRound,
+        targetSection: "students",
+      })
+    }
+
+    return prioritizeOverviewMetrics(metrics).slice(0, 4)
+  })()
+
+  const teacherAnalysisMetrics = teacherStats.map(([key, value]) => ({
+    key,
+    label: fieldLabels[key] ?? "مؤشر إضافي",
+    value: Number(value),
+  }))
+
+  const teacherTotalStudents = teacherStats.find(([key]) =>
+    /total.?students|students.?count/i.test(key),
+  )?.[1]
+  const teacherTotalCourses = teacherStats.find(([key]) =>
+    /total.?courses|courses.?count/i.test(key),
+  )?.[1]
+
+  if (
+    typeof teacherTotalStudents === "number" &&
+    typeof teacherTotalCourses === "number" &&
+    teacherTotalCourses > 0 &&
+    !teacherAnalysisMetrics.some((metric) =>
+      /average.?students.?per.?course/i.test(metric.key),
+    )
+  ) {
+    teacherAnalysisMetrics.push({
+      key: "averageStudentsPerCourse",
+      label: "متوسط الطلاب لكل دورة",
+      value: Number((teacherTotalStudents / teacherTotalCourses).toFixed(1)),
+    })
+  }
+
+  const adminOverviewMetrics: OverviewMetric[] = prioritizeOverviewMetrics(
+    adminMetrics.map(({ key, label, value, Icon }) => ({
+      key,
+      label,
+      value: formatValue(key, value),
+      Icon,
+      targetSection: overviewMetricTarget(key, label),
+    })),
+  ).slice(0, 4)
 
   const studentOverview =
     !role.includes("admin") &&
@@ -2523,6 +2765,8 @@ export default function DashboardPage({
                       setSearch("")
 
                       setSearchInput("")
+
+                      setMobileNavOpen(false)
                     }}
                     aria-current={isActive ? "page" : undefined}
                     className={`relative flex h-12 w-full items-center gap-3 rounded-xl px-3 py-3 text-start text-sm font-semibold transition-colors duration-200 ${
@@ -2767,31 +3011,21 @@ export default function DashboardPage({
                 loading && <DashboardOverviewSkeleton />}
               {teacherStats.length > 0 && (
                 <>
-                  <dl className="mb-5 grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4">
-                    {teacherStats.map(([key, value]) => (
-                      <div
-                        key={key}
-                        className={`flex min-w-0 items-center justify-between gap-2 rounded-xl border px-3 py-2.5 shadow-sm sm:px-4 sm:py-3 ${roleCardTone}`}
-                      >
-                        <dt className="min-w-0 text-xs font-medium leading-5 text-ink-muted sm:text-sm">
-                          {fieldLabels[key] ?? "مؤشر إضافي"}
-                        </dt>
-                        <dd className="shrink-0 text-xl font-bold tabular-nums text-nuwa-deep sm:text-2xl">
-                          <AnimatedNumber value={formatValue(key, value)} />
-                        </dd>
-                      </div>
-                    ))}
-                  </dl>
+                  <div className="mb-5">
+                    <OverviewMetricGrid
+                      metrics={teacherOverviewMetrics}
+                      onNavigate={(target) => {
+                        changeDashboardSection(target)
+                        setPage(1)
+                        setSearch("")
+                        setSearchInput("")
+                      }}
+                    />
+                  </div>
                   <MetricBarChart
                     title="تحليل مؤشرات المعلم"
                     description="مقارنة القيم الحالية لأبرز المؤشرات"
-                    metrics={teacherStats.map(([key, value]) => ({
-                      key,
-
-                      label: fieldLabels[key] ?? "مؤشر إضافي",
-
-                      value: Number(value),
-                    }))}
+                    metrics={teacherAnalysisMetrics}
                   />
                 </>
               )}
@@ -2835,50 +3069,15 @@ export default function DashboardPage({
                     </div>
                     <div className="p-4 sm:p-6">
                       {adminMetrics.length ? (
-                        <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                          {adminMetrics.map(
-                            ({ key, label, value, Icon }, index) => (
-                              <div
-                                key={key}
-                                className={`flex items-center gap-4 rounded-[22px] border p-4 ${
-                                  index === 0
-                                    ? "border-nuwa-deep bg-nuwa-deep text-white shadow-nuwa-md"
-                                    : "border-stroke bg-canvas/70"
-                                }`}
-                              >
-                                <span
-                                  className={`grid size-11 shrink-0 place-items-center rounded-xl ${
-                                    index === 0
-                                      ? "bg-white/15 text-white"
-                                      : "bg-nuwa-soft text-nuwa-base"
-                                  }`}
-                                >
-                                  <Icon size={20} />
-                                </span>
-                                <div className="min-w-0">
-                                  <dt
-                                    className={`truncate text-sm font-medium ${
-                                      index === 0
-                                        ? "text-white/75"
-                                        : "text-ink-muted"
-                                    }`}
-                                  >
-                                    {label}
-                                  </dt>
-                                  <dd
-                                    className={`mt-1 text-2xl font-bold tabular-nums ${
-                                      index === 0 ? "text-white" : "text-ink"
-                                    }`}
-                                  >
-                                    <AnimatedNumber
-                                      value={formatValue(key, value)}
-                                    />
-                                  </dd>
-                                </div>
-                              </div>
-                            ),
-                          )}
-                        </dl>
+                        <OverviewMetricGrid
+                          metrics={adminOverviewMetrics}
+                          onNavigate={(target) => {
+                            changeDashboardSection(target)
+                            setPage(1)
+                            setSearch("")
+                            setSearchInput("")
+                          }}
+                        />
                       ) : (
                         <p className="rounded-xl border border-dashed border-stroke-strong px-4 py-6 text-center text-sm text-ink-muted">
                           لا تتوفر مؤشرات رقمية لعرضها حالياً.
@@ -3051,6 +3250,19 @@ export default function DashboardPage({
                           courseEnrollmentStatus(enrollment) === "pending",
                       ).length
 
+                      const completedCourseCount = studentOverviewCourses.filter(
+                        (enrollment) => {
+                          const status = String(
+                            enrollment.status ?? enrollment.enrollmentStatus ?? "",
+                          ).toLowerCase()
+
+                          return (
+                            /^(3|completed|complete|finished)$/.test(status) ||
+                            enrollmentProgressPercent(enrollment) === 100
+                          )
+                        },
+                      ).length
+
                       const progressValues = studentOverviewCourses
 
                         .filter(
@@ -3074,50 +3286,45 @@ export default function DashboardPage({
 
                       return (
                         <>
-                          <dl className="grid gap-3 sm:grid-cols-3">
-                            {[
+                          <OverviewMetricGrid
+                            metrics={[
                               {
-                                label: "دورات نشطة",
-
-                                value: studentEnrollmentTotal,
-
-                                Icon: BookOpenCheck,
-                              },
-
-                              {
-                                label: "بانتظار الموافقة",
-
-                                value: pendingCount,
-
-                                Icon: Clock3,
-                              },
-
-                              {
+                                key: "averageProgress",
                                 label: "متوسط التقدم",
-
                                 value: `${averageProgress}%`,
-
                                 Icon: CheckCircle2,
+                                targetSection: "courses",
                               },
-                            ].map(({ label, value, Icon }) => (
-                              <div
-                                key={label}
-                                className="flex items-center gap-4 rounded-xl border border-stroke bg-canvas/70 p-4"
-                              >
-                                <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-nuwa-soft text-nuwa-base">
-                                  <Icon size={20} />
-                                </span>
-                                <div>
-                                  <dt className="text-sm font-medium text-ink-muted">
-                                    {label}
-                                  </dt>
-                                  <dd className="mt-1 text-2xl font-bold tabular-nums text-ink">
-                                    <AnimatedNumber value={value} />
-                                  </dd>
-                                </div>
-                              </div>
-                            ))}
-                          </dl>
+                              {
+                                key: "activeCourses",
+                                label: "دورات نشطة",
+                                value: studentEnrollmentTotal,
+                                Icon: BookOpenCheck,
+                                targetSection: "courses",
+                              },
+                              {
+                                key: "pendingCourses",
+                                label: "بانتظار الموافقة",
+                                value: pendingCount,
+                                Icon: Clock3,
+                                targetSection: "courses",
+                              },
+                              {
+                                key: "completedCourses",
+                                label: "دورات مكتملة",
+                                value: completedCourseCount,
+                                Icon: CheckCircle2,
+                                targetSection: "courses",
+                              },
+                            ]}
+                            onNavigate={(target) => {
+                              setFocusStudentCourseId(null)
+                              changeDashboardSection(target)
+                              setPage(1)
+                              setSearch("")
+                              setSearchInput("")
+                            }}
+                          />
                           <MetricBarChart
                             title="مخطط تقدم الدورات"
                             description="نسبة الإنجاز في الدورات المسجل بها"
