@@ -797,6 +797,10 @@ export default function CourseDetailsPage({
           }
         } else if (storedId !== undefined) {
           nextAccess = "pending"
+        } else {
+          // No server record and no local pending marker: the check is done and
+          // the student simply is not enrolled, so the enroll dialog can open.
+          nextAccess = "not-enrolled"
         }
       } catch {
         // Fail closed: do not request a video-bearing response when enrollment cannot be verified.
