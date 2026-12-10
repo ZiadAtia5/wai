@@ -354,45 +354,21 @@ export default function TeacherStudentProgress() {
 
   const [selectedSubject, setSelectedSubject] = useState<string | null>(null)
 
-  const subjectOptions = useMemo(() => {
-    const courses = data?.courses ?? []
-
-    const subjects = new Map<string, {
-      key: string
-
-      name: string
-
-      courseCount: number
-
-      courseIds: Set<string>
-    }>()
-
-    for (const course of courses) {
-      const name = course.subjectName || "مادة غير محددة"
-
-      const key = course.subjectId || name
-
-      const subject = subjects.get(key) ?? {
-        key,
-
-        name,
-
-        courseCount: 0,
-
-        courseIds: new Set<string>(),
-      }
-
-      subject.courseIds.add(course.id)
-
-      subject.courseCount = subject.courseIds.size
-
-      subjects.set(key, subject)
-    }
-
-    return [...subjects.values()].sort((left, right) =>
-      left.name.localeCompare(right.name, "ar"),
-    )
-  }, [data?.courses])
+  const subjectOptions = useMemo(
+    () =>
+      (data?.courses ?? []).map((course) => ({
+        key: course.id,
+        name: course.title,
+        courseCount: 1,
+        courseIds: new Set([course.id]),
+        studentCount: (data?.enrollments ?? []).filter(
+          (enrollment) =>
+            enrollment.courseId === course.id &&
+            ["approved", "completed"].includes(enrollment.status),
+        ).length,
+      })),
+    [data?.courses, data?.enrollments],
+  )
 
   const selectedSubjectInfo =
     subjectOptions.find((subject) => subject.key === selectedSubject) ?? null
@@ -406,8 +382,10 @@ export default function TeacherStudentProgress() {
   const subjectEnrollments = useMemo(
     () =>
       selectedSubject
-        ? (data?.enrollments ?? []).filter((enrollment) =>
-            subjectCourseIds.has(enrollment.courseId),
+        ? (data?.enrollments ?? []).filter(
+            (enrollment) =>
+              subjectCourseIds.has(enrollment.courseId) &&
+              ["approved", "completed"].includes(enrollment.status),
           )
         : [],
 
@@ -483,20 +461,24 @@ export default function TeacherStudentProgress() {
     })
 
     attempts.forEach((attempt) => {
-      const student = ensureStudent(
-        attempt.studentKey,
-
-        attempt.studentName,
-
-        attempt.email,
-      )
-
-      student.attempts.push(attempt)
+      const student = students.get(attempt.studentKey)
+      if (student) student.attempts.push(attempt)
     })
 
-    return [...students.values()].sort((left, right) =>
-      left.name.localeCompare(right.name, "ar"),
-    )
+    return [...students.values()].sort((left, right) => {
+      const leftEnrollment = left.enrollments[0]
+      const rightEnrollment = right.enrollments[0]
+      const leftProgress = leftEnrollment.progressPercent ?? -1
+      const rightProgress = rightEnrollment.progressPercent ?? -1
+      const leftCompleted =
+        leftEnrollment.status === "completed" || leftProgress >= 100
+      const rightCompleted =
+        rightEnrollment.status === "completed" || rightProgress >= 100
+
+      if (leftCompleted !== rightCompleted) return leftCompleted ? -1 : 1
+
+      return rightProgress - leftProgress || left.name.localeCompare(right.name, "ar")
+    })
   }, [subjectAttempts, subjectEnrollments])
 
   const totalQuizScore = subjectAttempts
@@ -538,11 +520,11 @@ export default function TeacherStudentProgress() {
               لوحة متابعة المعلم
             </span>
             <h2 className="mt-1 text-xl font-bold text-ink">
-              متابعة تقدم الطلاب حسب المادة
+              متابعة تقدم الطلاب حسب الدورة
             </h2>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-ink-muted">
-              اختر المادة الدراسية لعرض طلابها، ثم افتح بطاقة الطالب لمراجعة
-              تقدمه ونتائج اختباراته.
+              اختر الدورة لعرض الطلاب المسجلين بها مرتبين حسب نسبة الإكمال، ثم
+              افتح بطاقة الطالب لمراجعة تقدمه ونتائج اختباراته.
             </p>
           </div>
           <button
@@ -557,13 +539,12 @@ export default function TeacherStudentProgress() {
         {!loading && !error && selectedSubjectInfo && (
           <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <SummaryCard
-              label="الدورات في المادة"
-              value={selectedSubjectInfo.courseCount}
+              label="الطلاب المسجلون"
+              value={overview.length}
             />
-            <SummaryCard label="الطلاب" value={overview.length} />
             <SummaryCard
-              label="التحاقات نشطة"
-              value={activeEnrollments.length}
+              label="متوسط تقدم الدورة"
+              value={averageCompletion === null ? "غير متاح" : `${averageCompletion}٪`}
             />
             <SummaryCard
               label="متوسط درجات الاختبارات"
@@ -619,7 +600,7 @@ export default function TeacherStudentProgress() {
           error ? "تعذر تحميل تقدم الطلاب الآن. حاول تحديث البيانات." : null
         }
         isEmpty={!subjectOptions.length}
-        emptyMessage="لا توجد مواد مرتبطة بدوراتك حتى الآن."
+        emptyMessage="لا توجد دورات مرتبطة بحسابك حتى الآن."
         onRetry={() => setReloadKey((key) => key + 1)}
       >
         {!selectedSubjectInfo ? (
@@ -643,8 +624,7 @@ export default function TeacherStudentProgress() {
                     {subject.name}
                   </span>
                   <span className="mt-1 block text-xs text-ink-muted">
-                    {subject.courseCount}{" "}
-                    {subject.courseCount === 1 ? "دورة" : "دورات"}
+                    {countLabel(subject.studentCount, nounForms.student)}
                   </span>
                 </span>
                 <ArrowRight
@@ -667,8 +647,7 @@ export default function TeacherStudentProgress() {
                     {selectedSubjectInfo.name}
                   </h3>
                   <p className="text-xs text-ink-muted">
-                    {countLabel(overview.length, nounForms.student)} ·{" "}
-                    {countLabel(selectedSubjectInfo.courseCount, nounForms.course)}
+                    {countLabel(overview.length, nounForms.student)}
                   </p>
                 </div>
               </div>
@@ -682,7 +661,7 @@ export default function TeacherStudentProgress() {
                 className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-stroke px-3 text-sm font-semibold text-ink-muted transition hover:bg-canvas hover:text-ink"
               >
                 <ArrowRight size={16} aria-hidden="true" />
-                كل المواد
+                كل الدورات
               </button>
             </div>
             {overview.length > 0 ? (
@@ -740,10 +719,17 @@ export default function TeacherStudentProgress() {
                           >
                             {student.name}
                           </span>
-                          <span className="mt-1 block text-xs text-ink-muted">
-                            {expanded
-                              ? "تفاصيل التقدم مفتوحة"
-                              : "فتح تفاصيل التقدم"}
+                          <span className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-ink-muted">
+                            <span className="font-semibold text-nuwa-base">
+                              {progressAverage === null
+                                ? "نسبة الإكمال غير متاحة"
+                                : `إكمال الدورة ${progressAverage}٪`}
+                            </span>
+                            <span>
+                              {expanded
+                                ? "تفاصيل التقدم مفتوحة"
+                                : "فتح تفاصيل التقدم"}
+                            </span>
                           </span>
                         </span>
                         <ChevronDown
@@ -758,7 +744,7 @@ export default function TeacherStudentProgress() {
                       {expanded && (
                         <StudentDetailDialog
                           title={student.name}
-                          description={`تقدم الطالب في مادة ${selectedSubjectInfo.name}`}
+                          description={`تقدم الطالب في دورة ${selectedSubjectInfo.name}`}
                           onClose={() => setSelectedStudent(null)}
                         >
                           <div className="space-y-5 border-t border-stroke bg-canvas/50 p-4 sm:p-5">

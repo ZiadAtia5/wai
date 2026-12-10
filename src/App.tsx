@@ -339,9 +339,10 @@ function AppLayout() {
             }
           >
             <PageTransition
-              key={location.pathname}
+              key={view === "dashboard" ? "dashboard" : location.pathname}
               direction={direction}
               animatePage={
+                view !== "dashboard" &&
                 view !== "public:courses" &&
                 view !== "public:teachers" &&
                 view !== "public:course-detail"

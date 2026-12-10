@@ -525,6 +525,106 @@ h1:focus-visible {
   border-right: 3px solid #176b43;
 }
 
+.auth-learning-bubbles {
+  display: none;
+  z-index: 0;
+}
+
+@media (min-width: 1024px) {
+  .auth-learning-bubbles { display: block; }
+}
+
+.auth-bubble {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  border: 1px solid rgb(23 107 67 / 13%);
+  border-radius: 9999px;
+  color: rgb(11 59 37 / 62%);
+  background: rgb(255 255 255 / 58%);
+  box-shadow: 0 12px 32px rgb(11 59 37 / 7%);
+  animation: auth-bubble-drift 34s ease-in-out infinite;
+  will-change: transform;
+}
+
+.auth-bubble-one {
+  top: 16%;
+  left: 9%;
+  width: 64px;
+  height: 64px;
+}
+
+.auth-bubble-two {
+  top: 24%;
+  right: 10%;
+  width: 76px;
+  height: 76px;
+  animation-name: auth-bubble-drift-reverse;
+  animation-delay: -11s;
+}
+
+.auth-bubble-three {
+  bottom: 17%;
+  left: 20%;
+  width: 54px;
+  height: 54px;
+  animation-name: auth-bubble-drift-wide;
+  animation-delay: -19s;
+}
+
+.auth-bubble-four {
+  right: 19%;
+  bottom: 14%;
+  width: 48px;
+  height: 48px;
+  animation-name: auth-bubble-drift-reverse;
+  animation-delay: -26s;
+}
+
+@media (max-width: 640px) {
+  .auth-bubble-one { top: 2%; left: 8%; }
+  .auth-bubble-two { top: 3%; right: 8%; bottom: auto; }
+  .auth-bubble-three { bottom: 2%; left: 22%; }
+  .auth-bubble-four { right: 20%; bottom: 3%; }
+}
+
+@media (min-width: 641px) and (max-width: 1279px) {
+  .auth-bubble-one { top: 2%; left: 12%; }
+  .auth-bubble-two { top: 3%; right: 12%; }
+  .auth-bubble-three { bottom: 2%; left: 25%; }
+  .auth-bubble-four { right: 24%; bottom: 3%; }
+}
+
+@media (min-width: 1280px) {
+  .auth-page-login .auth-bubble-one { top: 20%; left: calc(50% - 580px); }
+  .auth-page-login .auth-bubble-two { top: 30%; right: calc(50% - 580px); }
+  .auth-page-login .auth-bubble-three { bottom: 19%; left: calc(50% - 640px); }
+  .auth-page-login .auth-bubble-four { right: calc(50% - 640px); bottom: 15%; }
+  .auth-page-register .auth-bubble-one { top: 16%; left: calc(50% - 635px); }
+  .auth-page-register .auth-bubble-two { top: 28%; right: calc(50% - 635px); }
+  .auth-page-register .auth-bubble-three { bottom: 17%; left: calc(50% - 690px); }
+  .auth-page-register .auth-bubble-four { right: calc(50% - 690px); bottom: 12%; }
+}
+
+@keyframes auth-bubble-drift {
+  0%, 100% { transform: translate3d(-2vw, 0, 0) rotate(-4deg); }
+  50% { transform: translate3d(8vw, -18px, 0) rotate(3deg); }
+}
+
+@keyframes auth-bubble-drift-reverse {
+  0%, 100% { transform: translate3d(3vw, 0, 0) rotate(4deg); }
+  50% { transform: translate3d(-8vw, 16px, 0) rotate(-3deg); }
+}
+
+@keyframes auth-bubble-drift-wide {
+  0%, 100% { transform: translate3d(-3vw, 0, 0) rotate(3deg); }
+  50% { transform: translate3d(10vw, -12px, 0) rotate(-4deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-bubble { animation: none; will-change: auto; }
+}
+
 /* Transition defaults */
 .transition-nuwa {
   transition: all 0.15s ease;

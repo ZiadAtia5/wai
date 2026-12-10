@@ -1,47 +1,88 @@
-import { useState, type FormEvent } from "react"
+import { useState, type FormEvent } from "react";
 
-import { KeyRound, LoaderCircle } from "lucide-react"
+import { Eye, EyeOff, KeyRound, LoaderCircle } from "lucide-react";
 
-import { authApi } from "../../api/endpoints"
+import { authApi } from "../../api/endpoints";
 
-import { notifyError, notifySuccess } from "../../utils/notifications"
+import { notifyError, notifySuccess } from "../../utils/notifications";
 
-const field = "grid gap-1.5 text-sm font-semibold text-ink"
+const field = "grid gap-1.5 text-sm font-semibold text-ink";
 
 const control =
-  "h-11 rounded-xl border border-stroke bg-white px-3 text-sm font-normal text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nuwa-base"
+  "h-11 w-full !rounded-xl border border-stroke bg-white py-2 pe-11 ps-3 text-sm font-normal text-ink outline-none transition-all duration-200 ease-in-out focus:!rounded-xl focus:border-nuwa-base focus:outline-none focus:ring-0 focus-visible:!rounded-xl focus-visible:ring-0";
+
+function PasswordField({
+  name,
+  autoComplete,
+  minLength,
+}: {
+  name: string;
+  autoComplete: string;
+  minLength?: number;
+}) {
+  const [visible, setVisible] = useState(false);
+  const [blurred, setBlurred] = useState(false);
+
+  function toggleVisibility() {
+    setBlurred(true);
+    setVisible((value) => !value);
+    window.setTimeout(() => setBlurred(false), 16);
+  }
+
+  return (
+    <span className="relative block">
+      <input
+        name={name}
+        type={visible ? "text" : "password"}
+        required
+        minLength={minLength}
+        autoComplete={autoComplete}
+        className={`${control} transition-[filter] duration-150 ease-out ${blurred ? "blur-[2px]" : "blur-0"}`}
+      />
+      <button
+        type="button"
+        onClick={toggleVisibility}
+        aria-label={visible ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}
+        aria-pressed={visible}
+        className="absolute left-2 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-lg text-ink-muted transition-colors hover:bg-canvas hover:text-nuwa-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nuwa-base"
+      >
+        {visible ? <EyeOff size={17} /> : <Eye size={17} />}
+      </button>
+    </span>
+  );
+}
 
 export default function ChangePasswordSection() {
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState(false);
 
-  const [error, setError] = useState("")
+  const [error, setError] = useState("");
 
-  const [done, setDone] = useState("")
+  const [done, setDone] = useState("");
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
+    event.preventDefault();
 
-    const formElement = event.currentTarget
+    const formElement = event.currentTarget;
 
-    const form = new FormData(formElement)
+    const form = new FormData(formElement);
 
-    const currentPassword = String(form.get("currentPassword") ?? "")
+    const currentPassword = String(form.get("currentPassword") ?? "");
 
-    const newPassword = String(form.get("newPassword") ?? "")
+    const newPassword = String(form.get("newPassword") ?? "");
 
-    const confirmNewPassword = String(form.get("confirmNewPassword") ?? "")
+    const confirmNewPassword = String(form.get("confirmNewPassword") ?? "");
 
-    setError("")
+    setError("");
 
-    setDone("")
+    setDone("");
 
     if (newPassword !== confirmNewPassword) {
-      setError("كلمتا المرور الجديدتان غير متطابقتين.")
+      setError("كلمتا المرور الجديدتان غير متطابقتين.");
 
-      return
+      return;
     }
 
-    setBusy(true)
+    setBusy(true);
 
     try {
       await authApi.changePassword({
@@ -50,26 +91,26 @@ export default function ChangePasswordSection() {
         newPassword,
 
         confirmNewPassword,
-      })
+      });
 
-      formElement.reset()
+      formElement.reset();
 
-      setDone("تم تغيير كلمة المرور بنجاح.")
+      setDone("تم تغيير كلمة المرور بنجاح.");
 
-      notifySuccess("تم تغيير كلمة المرور بنجاح.")
+      notifySuccess("تم تغيير كلمة المرور بنجاح.");
     } catch (cause) {
       // The API says exactly what is wrong (wrong current password, weak new
       // one), so that reason is what people see.
       const message =
         cause instanceof Error && cause.message.trim()
           ? cause.message
-          : "تعذر تغيير كلمة المرور. حاول مرة أخرى."
+          : "تعذر تغيير كلمة المرور. حاول مرة أخرى.";
 
-      setError(message)
+      setError(message);
 
-      notifyError(cause, "تعذر تغيير كلمة المرور. حاول مرة أخرى.")
+      notifyError(cause, "تعذر تغيير كلمة المرور. حاول مرة أخرى.");
     } finally {
-      setBusy(false)
+      setBusy(false);
     }
   }
 
@@ -90,34 +131,25 @@ export default function ChangePasswordSection() {
       >
         <label className={field}>
           كلمة المرور الحالية
-          <input
+          <PasswordField
             name="currentPassword"
-            type="password"
-            required
             autoComplete="current-password"
-            className={control}
           />
         </label>
         <label className={field}>
           كلمة المرور الجديدة
-          <input
+          <PasswordField
             name="newPassword"
-            type="password"
-            required
             minLength={8}
             autoComplete="new-password"
-            className={control}
           />
         </label>
         <label className={field}>
           تأكيد كلمة المرور الجديدة
-          <input
+          <PasswordField
             name="confirmNewPassword"
-            type="password"
-            required
             minLength={8}
             autoComplete="new-password"
-            className={control}
           />
         </label>
         {error && (
@@ -148,5 +180,5 @@ export default function ChangePasswordSection() {
         </div>
       </form>
     </section>
-  )
+  );
 }

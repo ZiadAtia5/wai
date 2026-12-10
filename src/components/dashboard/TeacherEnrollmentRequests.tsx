@@ -20,7 +20,7 @@ import { countLabel, formatCount, formatDate, nounForms } from "../../utils/form
 
 type RequestStatus = "pending" | "approved" | "rejected";
 
-type FilterStatus = "all" | RequestStatus;
+type FilterStatus = RequestStatus;
 
 interface EnrollmentRequest {
   id: string;
@@ -101,8 +101,6 @@ function CourseThumbnail({ src }: { src: string }) {
 }
 
 const filters: EnrollmentFilter[] = [
-  { id: "all", label: "كل الطلبات" },
-
   { id: "pending", label: "قيد المراجعة" },
 
   { id: "approved", label: "تمت الموافقة" },
@@ -144,9 +142,12 @@ function statusOf(value: unknown, isApproved?: unknown): RequestStatus {
     .toLowerCase();
 
   // The API serializes EnrollmentStatus as an integer enum:
-  // Pending=0, Approved=1, Rejected=2, Completed=3.
+  // Normalize legacy completion values into the approved bucket. The API
+  // validates whether the student has course activity before returning them.
+  if (["completed", "complete", "3"].includes(status)) return "approved";
+
   if (
-    ["approved", "accepted", "active", "enrolled", "1", "3"].includes(status)
+    ["approved", "accepted", "active", "enrolled", "1"].includes(status)
   ) {
     return "approved";
   }
@@ -458,7 +459,7 @@ export default function TeacherEnrollmentRequests({
   const confirm = useConfirmation();
   const [query, setQuery] = useState("");
 
-  const [filter, setFilter] = useState<FilterStatus>("all");
+  const [filter, setFilter] = useState<FilterStatus>("pending");
 
   const [expandedCourses, setExpandedCourses] = useState<Set<string>>(
     () => new Set(),
@@ -471,6 +472,28 @@ export default function TeacherEnrollmentRequests({
   const [busyRequests, setBusyRequests] = useState<string[]>([]);
 
   const courses = useMemo(() => normalizeCourses(data), [data]);
+
+  useEffect(() => {
+    const serverStatusById = new Map(
+      courses.flatMap((course) =>
+        course.requests.map((request) => [request.id, request.status] as const),
+      ),
+    );
+
+    setStatusOverrides((current) => {
+      let changed = false;
+      const next = { ...current };
+
+      for (const [requestId, status] of Object.entries(current)) {
+        if (serverStatusById.get(requestId) === status) {
+          delete next[requestId];
+          changed = true;
+        }
+      }
+
+      return changed ? next : current;
+    });
+  }, [courses]);
 
   useEffect(() => {
     if (courses.length) {
@@ -525,7 +548,7 @@ export default function TeacherEnrollmentRequests({
           status: statusOverrides[request.id] ?? request.status,
         }))
 
-        .filter((request) => filter === "all" || request.status === filter)
+        .filter((request) => request.status === filter)
 
         .filter((request) => {
           if (
@@ -553,25 +576,23 @@ export default function TeacherEnrollmentRequests({
     }))
 
     .filter(
-      (course) =>
-        filter !== "all" ||
-        !search ||
-        course.title.toLocaleLowerCase("ar-EG").includes(search) ||
-        course.requests.length > 0,
+      (course) => course.requests.length > 0,
     );
 
   async function returnToPending(request: EnrollmentRequest) {
     if (!onReturnToPending) return;
 
     const confirmed = await confirm({
-      title: "إرجاع الطالب إلى قائمة الانتظار؟",
+      title: "إرجاع الطلب إلى قيد المراجعة؟",
 
       message:
-        "سيرجع الطالب إلى قائمة انتظار الموافقة على هذه الدورة، ويحتفظ بكل تقدمه فيها. لن يتمكن من دخول الدورة حتى توافق على طلبه مرة أخرى.",
+        request.status === "rejected"
+          ? "سيتم إعادة الطلب المرفوض إلى قيد المراجعة. لن يتمكن الطالب من دخول الدورة حتى توافق على طلبه."
+          : "سيعود الطلب إلى قيد المراجعة. لن يتمكن الطالب من دخول الدورة حتى توافق على طلبه مرة أخرى.",
 
       variant: "warning",
 
-      confirmText: "إرجاع إلى الانتظار",
+      confirmText: "إرجاع لقيد المراجعة",
     });
 
     if (!confirmed) return;
@@ -579,6 +600,17 @@ export default function TeacherEnrollmentRequests({
     setBusyRequests((current) => [...current, request.id]);
 
     try {
+      if (request.status === "rejected") {
+        const reactivated = await onDecision(request.id, true);
+
+        if (!reactivated) return;
+
+        setStatusOverrides((current) => ({
+          ...current,
+          [request.id]: "approved",
+        }));
+      }
+
       const succeeded = await onReturnToPending(request.id);
 
       if (succeeded) {
@@ -823,10 +855,6 @@ export default function TeacherEnrollmentRequests({
       ) : (
         <div className="space-y-4">
           {visibleCourses.map((course) => {
-            const pendingCount = course.requests.filter(
-              (request) => request.status === "pending",
-            ).length;
-
             const isOpen = expandedCourses.has(course.id);
 
             return (
@@ -869,11 +897,6 @@ export default function TeacherEnrollmentRequests({
                         <UsersRound size={14} />{" "}
                         {countLabel(course.requests.length, nounForms.request)}
                       </span>
-                      {filter === "all" && (
-                        <span className="rounded-full bg-amber-50 px-2.5 py-1 font-semibold text-amber-700">
-                          {formatCount(pendingCount)} قيد المراجعة
-                        </span>
-                      )}
                     </div>
                   </div>
                   <ChevronDown
@@ -942,7 +965,7 @@ export default function TeacherEnrollmentRequests({
                                     {request.status === "approved" && (
                                       <button
                                         type="button"
-                                        aria-label="رفض الطالب المقبول"
+                                        aria-label="رفض الطالب"
                                         title="رفض الطالب"
                                         disabled={busyRequests.includes(
                                           request.id,
@@ -1006,7 +1029,8 @@ export default function TeacherEnrollmentRequests({
                                   {request.note}
                                 </p>
                               )}
-                              {request.status === "approved" &&
+                              {(request.status === "approved" ||
+                                request.status === "rejected") &&
                                 onReturnToPending && (
                                   <div className="mt-4 flex flex-wrap gap-2 border-t border-neutral-100 pt-3">
                                     <button
@@ -1019,8 +1043,8 @@ export default function TeacherEnrollmentRequests({
                                       }
                                       className="inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-800 transition hover:border-amber-300 hover:bg-amber-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700 disabled:cursor-wait disabled:opacity-60"
                                     >
-                                      <RotateCcw size={16} /> إرجاع إلى قائمة
-                                      الانتظار
+                                      <RotateCcw size={16} /> إرجاع لقيد
+                                      المراجعة
                                     </button>
                                   </div>
                                 )}
