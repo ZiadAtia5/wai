@@ -944,7 +944,13 @@ function AdminStatsSkeleton() {
   )
 }
 
-export default function DashboardPage({ navigate }: { navigate: NavigateFn }) {
+export default function DashboardPage({
+  navigate,
+  section: sectionParam,
+}: {
+  navigate: NavigateFn
+  section?: string
+}) {
   const confirm = useConfirmation()
 
   const useTeacherEnrollmentMock =
@@ -956,46 +962,36 @@ export default function DashboardPage({ navigate }: { navigate: NavigateFn }) {
     ? "teacher"
     : (window.sessionStorage.getItem("eduhub.auth.role") ?? "student")
 
-  const readSavedDashboardSection = () => {
-    try {
-      return window.localStorage.getItem("wai.dashboard.section")
-    } catch {
-      return null
-    }
-  }
-
   const [page, setPage] = useState(1)
 
   const [searchInput, setSearchInput] = useState("")
 
   const [search, setSearch] = useState("")
 
-  const [activeKey, setActiveKey] = useState(() =>
-    (() => {
-      const availableSections = getSections(
-        role,
+  const sectionKeys = getSections(
+    role,
 
-        { page: 1, pageSize: 12 },
+    { page: 1, pageSize: LIST_PAGE_SIZE },
 
-        useTeacherEnrollmentMock,
-      )
+    useTeacherEnrollmentMock,
+  ).map(({ key }) => key)
 
-      const savedSection =
-        window.history.state?.waiApp &&
-        window.history.state.view === "dashboard"
-          ? window.history.state.dashboardSection
-          : readSavedDashboardSection()
+  const defaultSectionKey = useTeacherEnrollmentMock
+    ? "enrollments"
+    : (sectionKeys[0] ?? "overview")
 
-      if (
-        typeof savedSection === "string" &&
-        availableSections.some(({ key }) => key === savedSection)
-      ) {
-        return savedSection
-      }
+  const activeKey =
+    sectionParam && sectionKeys.includes(sectionParam)
+      ? sectionParam
+      : defaultSectionKey
 
-      return useTeacherEnrollmentMock ? "enrollments" : availableSections[0].key
-    })(),
-  )
+  // A role that cannot open the section in the URL is sent to the first screen
+  // it can open, the same way the dashboard already behaved.
+  useEffect(() => {
+    if (sectionParam !== activeKey) {
+      navigate("dashboard", { section: activeKey, replace: true })
+    }
+  }, [activeKey, navigate, sectionParam])
 
   const query: PageQuery = {
     page,
@@ -1175,66 +1171,13 @@ export default function DashboardPage({ navigate }: { navigate: NavigateFn }) {
     [role, activeKey, query.page, search, useTeacherEnrollmentMock],
   )
 
-  const changeDashboardSection = (section: string) => {
-    if (section === activeKey) return
+  const changeDashboardSection = (nextSection: string) => {
+    if (nextSection === activeKey) return
 
-    window.history.pushState(
-      {
-        ...window.history.state,
+    setPage(1)
 
-        waiApp: true,
-
-        view: "dashboard",
-
-        dashboardSection: section,
-      },
-
-      "",
-
-      window.location.href,
-    )
-
-    try {
-      window.localStorage.setItem("wai.dashboard.section", section)
-    } catch {
-      // Keep in-page navigation available if storage is unavailable.
-    }
-
-    setActiveKey(section)
+    navigate("dashboard", { section: nextSection })
   }
-
-  useEffect(() => {
-    const currentState = window.history.state
-
-    if (currentState?.waiApp && currentState.view === "dashboard") {
-      window.history.replaceState(
-        { ...currentState, dashboardSection: activeKey },
-
-        "",
-
-        window.location.href,
-      )
-    }
-
-    const restoreDashboardSection = (event: PopStateEvent) => {
-      const state = event.state
-
-      if (!state?.waiApp || state.view !== "dashboard") return
-
-      const section = state.dashboardSection
-
-      if (
-        typeof section === "string" &&
-        sections.some(({ key }) => key === section)
-      ) {
-        setActiveKey(section)
-      }
-    }
-
-    window.addEventListener("popstate", restoreDashboardSection)
-
-    return () => window.removeEventListener("popstate", restoreDashboardSection)
-  }, [activeKey, sections])
 
   const section = sections.find(({ key }) => key === activeKey) ?? sections[0]
 

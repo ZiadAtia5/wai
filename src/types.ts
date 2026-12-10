@@ -8,9 +8,14 @@ export type View =
   | "teacher:platform"
   | "dashboard";
 
+export interface NavigateParams {
+  courseId?: string;
+  teacherId?: string;
+  search?: string;
+  section?: string;
+  replace?: boolean;
+}
+
 export interface NavigateFn {
-  (
-    view: View,
-    params?: { courseId?: string; teacherId?: string; search?: string },
-  ): void;
+  (view: View, params?: NavigateParams): void;
 }

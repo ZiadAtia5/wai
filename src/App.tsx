@@ -1,6 +1,16 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react"
+import { lazy, Suspense, useEffect, useMemo, useRef } from "react"
 
 import { AnimatePresence, MotionConfig } from "framer-motion"
+
+import {
+  BrowserRouter,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+  useParams,
+} from "react-router-dom"
 
 import { getAuthToken } from "./api/client"
 
@@ -8,7 +18,7 @@ import { clearApiQueryCache } from "./hooks/useApiQuery"
 
 import { clearPendingEnrollments } from "./utils/pendingEnrollments"
 
-import type { NavigateFn, View } from "./types"
+import type { NavigateFn, NavigateParams, View } from "./types"
 
 import PublicNavbar from "./components/layout/PublicNavbar"
 
@@ -66,31 +76,21 @@ function pageDirection(from: View, to: View): -1 | 0 | 1 {
   return 0
 }
 
-interface TeacherRoute {
-  teacherId: string
+interface AppRoute {
+  view: View
 
-  courseId: string | null
+  courseId?: string
+
+  teacherId?: string
+
+  section?: string
 }
 
-function teacherRouteFromPath(pathname: string): TeacherRoute | null {
-  const match = pathname.match(
-    /(?:^|\/)teacher\/([^/]+)(?:\/course\/([^/]+))?\/?$/i,
-  )
-
-  if (!match) return null
-
-  const decodeSegment = (value: string) => {
-    try {
-      return decodeURIComponent(value)
-    } catch {
-      return value
-    }
-  }
-
-  return {
-    teacherId: decodeSegment(match[1]),
-
-    courseId: match[2] ? decodeSegment(match[2]) : null,
+function decodeSegment(value: string): string {
+  try {
+    return decodeURIComponent(value)
+  } catch {
+    return value
   }
 }
 
@@ -102,90 +102,147 @@ function appBasePath(): string {
   ).pathname.replace(/\/+$/, "")
 }
 
-function readStoredView(): View | undefined {
-  try {
-    const value = window.localStorage.getItem("wai.last.view")
+function stripBasePath(pathname: string): string {
+  const base = appBasePath()
 
-    return value ? JSON.parse(value) as View : undefined
-  } catch {
-    return undefined
+  const withoutBase =
+    base && pathname.toLowerCase().startsWith(base.toLowerCase())
+      ? pathname.slice(base.length)
+      : pathname
+
+  return withoutBase.startsWith("/") ? withoutBase : `/${withoutBase}`
+}
+
+/** Reads the current screen out of the address bar. */
+export function routeFromPath(pathname: string): AppRoute {
+  const segments = stripBasePath(pathname)
+    .replace(/\/+$/, "")
+    .split("/")
+    .filter(Boolean)
+
+  if (segments.length === 0) return { view: "landing" }
+
+  const [first, second, third, fourth] = segments
+
+  if (first === "login") return { view: "login" }
+
+  if (first === "register") return { view: "register" }
+
+  if (first === "courses") {
+    return second
+      ? { view: "public:course-detail", courseId: decodeSegment(second) }
+      : { view: "public:courses" }
+  }
+
+  if (first === "teachers") {
+    if (!second) return { view: "public:teachers" }
+
+    if (third === "course" && fourth) {
+      return {
+        view: "public:course-detail",
+
+        teacherId: decodeSegment(second),
+
+        courseId: decodeSegment(fourth),
+      }
+    }
+
+    return { view: "teacher:platform", teacherId: decodeSegment(second) }
+  }
+
+  if (first === "dashboard") {
+    return {
+      view: "dashboard",
+
+      section: second ? decodeSegment(second) : undefined,
+    }
+  }
+
+  return { view: "landing" }
+}
+
+function withSearch(path: string, search?: string): string {
+  const value = search?.trim()
+
+  return value ? `${path}?search=${encodeURIComponent(value)}` : path
+}
+
+function pathFor(
+  view: View,
+  params: NavigateParams | undefined,
+  route: AppRoute,
+  requestedFrom: unknown,
+): string {
+  switch (view) {
+    case "login":
+      return "/login"
+
+    case "register":
+      return "/register"
+
+    case "public:courses":
+      return withSearch("/courses", params?.search)
+
+    case "public:teachers":
+      return withSearch("/teachers", params?.search)
+
+    case "public:course-detail": {
+      const courseId = params?.courseId ?? route.courseId
+
+      const teacherId = params?.teacherId ?? route.teacherId
+
+      if (!courseId) return "/courses"
+
+      return teacherId
+        ? `/teachers/${encodeURIComponent(teacherId)}/course/${encodeURIComponent(courseId)}`
+        : `/courses/${encodeURIComponent(courseId)}`
+    }
+
+    case "teacher:platform": {
+      const teacherId = params?.teacherId ?? route.teacherId
+
+      return teacherId ? `/teachers/${encodeURIComponent(teacherId)}` : "/teachers"
+    }
+
+    case "dashboard": {
+      const section = params?.section ?? route.section
+
+      if (!section) {
+        // A guarded screen the visitor asked for before signing in wins over
+        // the dashboard's own default section.
+        if (typeof requestedFrom === "string" && requestedFrom.startsWith("/dashboard"))
+          return requestedFrom
+
+        return "/dashboard"
+      }
+
+      return `/dashboard/${encodeURIComponent(section)}`
+    }
+
+    default:
+      return "/"
   }
 }
 
-function readStoredCourseId(): string | null {
-  try {
-    return window.localStorage.getItem("wai.last.courseId")
-  } catch {
-    return null
-  }
-}
+function AppLayout() {
+  const location = useLocation()
 
-export default function App() {
-  const [teacherRoute, setTeacherRoute] = useState<TeacherRoute | null>(() =>
-    teacherRouteFromPath(window.location.pathname),
+  const routerNavigate = useNavigate()
+
+  const route = useMemo(
+    () => routeFromPath(location.pathname),
+    [location.pathname],
   )
 
-  const teacherId = teacherRoute?.teacherId ?? null
+  const view = route.view
 
-  const [view, setView] = useState<View>(() => {
-    if (teacherRoute) {
-      return teacherRoute.courseId ? "public:course-detail" : "teacher:platform"
-    }
+  const previousViewRef = useRef<View>(view)
 
-    const historyView = window.history.state?.waiApp
-      ? window.history.state.view as View | undefined
-      : undefined
+  const direction = pageDirection(previousViewRef.current, view)
 
-    const savedView = historyView ?? readStoredView()
-
-    if (
-      savedView &&
-      [
-        "landing",
-
-        "login",
-
-        "register",
-
-        "public:courses",
-
-        "public:course-detail",
-
-        "public:teachers",
-
-        "teacher:platform",
-
-        "dashboard",
-      ].includes(savedView)
-    ) {
-      return savedView === "dashboard" && !getAuthToken() ? "login" : savedView
-    }
-
-    if (getAuthToken()) return "dashboard"
-
-    const enrollmentPreview =
-      import.meta.env.DEV &&
-      new URLSearchParams(window.location.search).get(
-        "teacherEnrollmentMock",
-      ) === "1"
-
-    return enrollmentPreview ? "dashboard" : "landing"
-  })
-
-  const currentViewRef = useRef(view)
-
-  currentViewRef.current = view
-
-  const [transitionDirection, setTransitionDirection] = useState<-1 | 0 | 1>(0)
-
-  const [selectedCourseId, setSelectedCourseId] = useState<string | null>(
-    () =>
-      teacherRoute?.courseId ??
-      (window.history.state?.waiApp &&
-      typeof window.history.state.selectedCourseId === "string"
-        ? window.history.state.selectedCourseId
-        : readStoredCourseId()),
-  )
+  useEffect(() => {
+    previousViewRef.current = view
+  }, [view])
 
   useEffect(() => {
     const canonicalUrl = new URL(
@@ -205,7 +262,7 @@ export default function App() {
     if (canonical) canonical.href = canonicalUrl
 
     if (openGraphUrl) openGraphUrl.content = canonicalUrl
-  }, [selectedCourseId, teacherId, view])
+  }, [location.pathname, location.search])
 
   useEffect(() => {
     const handleExpiredSession = () => {
@@ -213,185 +270,38 @@ export default function App() {
 
       clearPendingEnrollments()
 
-      currentViewRef.current = "login"
-
-      setView("login")
-
-      window.history.replaceState(
-        { ...window.history.state, waiApp: true, view: "login" },
-
-        "",
-
-        window.location.href,
-      )
-
-      try {
-        window.localStorage.setItem("wai.last.view", JSON.stringify("login"))
-      } catch {
-        // The current page can still move to login when storage is unavailable.
-      }
+      routerNavigate("/login", { replace: true })
     }
 
     window.addEventListener("eduhub:auth-expired", handleExpiredSession)
 
     return () =>
       window.removeEventListener("eduhub:auth-expired", handleExpiredSession)
-  }, [])
-
-  useEffect(() => {
-    const current = window.history.state
-
-    if (!current?.waiApp) {
-      window.history.replaceState(
-        { waiApp: true, view, selectedCourseId },
-
-        "",
-
-        window.location.href,
-      )
-    }
-
-    const restoreAppView = (event: PopStateEvent) => {
-      const state = event.state
-
-      const currentRoute = teacherRouteFromPath(window.location.pathname)
-
-      const nextView = currentRoute
-        ? currentRoute.courseId
-          ? "public:course-detail"
-          : "teacher:platform"
-        : typeof state?.view === "string"
-          ? state.view as View
-          : null
-
-      if (nextView) {
-        setTransitionDirection(pageDirection(currentViewRef.current, nextView))
-
-        currentViewRef.current = nextView
-      }
-
-      setTeacherRoute(currentRoute)
-
-      if (currentRoute) {
-        setView(
-          currentRoute.courseId ? "public:course-detail" : "teacher:platform",
-        )
-
-        setSelectedCourseId(currentRoute.courseId)
-
-        return
-      }
-
-      if (!state?.waiApp || typeof state.view !== "string") return
-
-      const restoredView =
-        state.view === "dashboard" && !getAuthToken()
-          ? "login"
-          : state.view as View
-
-      currentViewRef.current = restoredView
-
-      setView(restoredView)
-
-      setSelectedCourseId(
-        typeof state.selectedCourseId === "string"
-          ? state.selectedCourseId
-          : null,
-      )
-    }
-
-    window.addEventListener("popstate", restoreAppView)
-
-    return () => window.removeEventListener("popstate", restoreAppView)
-  }, [])
+  }, [routerNavigate])
 
   const navigate: NavigateFn = (nextView, params) => {
-    const targetView =
-      nextView === "dashboard" && !getAuthToken() ? "login" : nextView
+    const target = pathFor(
+      nextView,
+      params,
+      route,
+      (location.state as { from?: unknown } | null)?.from,
+    )
 
-    try {
-      window.localStorage.setItem("wai.last.view", JSON.stringify(targetView))
-    } catch {
-      // Navigation should still work if persistent storage is unavailable.
-    }
+    if (nextView === "dashboard" && !getAuthToken()) {
+      routerNavigate("/login", { state: { from: target } })
 
-    const targetCourseId =
-      targetView === "public:course-detail" ? (params?.courseId ?? null) : null
-
-    try {
-      if (targetCourseId) {
-        window.localStorage.setItem("wai.last.courseId", targetCourseId)
-      } else {
-        window.localStorage.removeItem("wai.last.courseId")
-      }
-    } catch {
-      // Course navigation should still work when storage is unavailable.
-    }
-
-    const targetTeacherId =
-      targetView === "teacher:platform"
-        ? (params?.teacherId ?? teacherId)
-        : targetView === "public:course-detail"
-          ? (params?.teacherId ?? teacherId)
-          : null
-
-    const targetSearchParams = new URLSearchParams(window.location.search)
-
-    if (
-      (targetView === "public:courses" || targetView === "public:teachers") &&
-      params?.search !== undefined
-    ) {
-      const search = params.search.trim()
-
-      if (search) targetSearchParams.set("search", search)
-      else targetSearchParams.delete("search")
-    }
-
-    const targetUrlSuffix = `${
-      targetSearchParams.size ? `?${targetSearchParams}` : ""
-    }${window.location.hash}`
-
-    if (
-      targetView === view &&
-      targetCourseId === selectedCourseId &&
-      targetTeacherId === teacherId &&
-      targetUrlSuffix === `${window.location.search}${window.location.hash}`
-    ) {
       return
     }
 
-    setTransitionDirection(pageDirection(view, targetView))
+    if (target === `${location.pathname}${location.search}`) return
 
-    currentViewRef.current = targetView
-
-    const basePath = appBasePath()
-
-    const targetPath = targetTeacherId
-      ? targetView === "public:course-detail" && targetCourseId
-        ? `${basePath}/teacher/${encodeURIComponent(targetTeacherId)}/course/${encodeURIComponent(targetCourseId)}`
-        : `${basePath}/teacher/${encodeURIComponent(targetTeacherId)}`
-      : teacherRoute
-        ? `${basePath}/`
-        : window.location.pathname
-
-    window.history.pushState(
-      { waiApp: true, view: targetView, selectedCourseId: targetCourseId },
-
-      "",
-
-      `${targetPath}${targetUrlSuffix}`,
-    )
-
-    setSelectedCourseId(targetCourseId)
-
-    setTeacherRoute(
-      targetTeacherId
-        ? { teacherId: targetTeacherId, courseId: targetCourseId }
-        : null,
-    )
-
-    setView(targetView)
+    routerNavigate(target, { replace: Boolean(params?.replace) })
   }
+
+  const requestedFrom =
+    typeof (location.state as { from?: unknown } | null)?.from === "string"
+      ? ((location.state as { from: string }).from as string)
+      : undefined
 
   return (
     <div
@@ -423,10 +333,8 @@ export default function App() {
             }
           >
             <PageTransition
-              key={`${view}:${
-                view === "public:course-detail" ? (selectedCourseId ?? "") : ""
-              }`}
-              direction={transitionDirection}
+              key={location.pathname}
+              direction={direction}
               animatePage={
                 view !== "public:courses" &&
                 view !== "public:teachers" &&
@@ -445,49 +353,71 @@ export default function App() {
                     />
                   }
                 >
-                  {view === "landing" && <LandingPage navigate={navigate} />}
-                  {view === "login" && (
-                    <AuthPage mode="login" navigate={navigate} />
-                  )}
-                  {view === "register" && (
-                    <AuthPage mode="register" navigate={navigate} />
-                  )}
-                  {view === "public:courses" && (
-                    <PublicCoursesPage navigate={navigate} />
-                  )}
-                  {view === "public:course-detail" && selectedCourseId && (
-                    <CourseDetailsPage
-                      courseId={selectedCourseId}
-                      teacherId={teacherId}
-                      navigate={navigate}
-                      onBack={
-                        teacherId
-                          ? () =>
-                              navigate("teacher:platform", {
-                                teacherId,
-                              })
-                          : undefined
+                  <Routes>
+                    <Route
+                      path="/"
+                      element={<LandingPage navigate={navigate} />}
+                    />
+
+                    <Route
+                      path="/login"
+                      element={<AuthPage mode="login" navigate={navigate} />}
+                    />
+
+                    <Route
+                      path="/register"
+                      element={
+                        <AuthPage mode="register" navigate={navigate} />
                       }
                     />
-                  )}
-                  {view === "public:course-detail" && !selectedCourseId && (
-                    <PublicCoursesPage navigate={navigate} />
-                  )}
-                  {view === "public:teachers" && (
-                    <PublicTeachersPage navigate={navigate} />
-                  )}
-                  {view === "teacher:platform" && teacherId && (
-                    <TeacherPlatformPage
-                      teacherId={teacherId}
-                      navigate={navigate}
+
+                    <Route
+                      path="/courses"
+                      element={<PublicCoursesPage navigate={navigate} />}
                     />
-                  )}
-                  {view === "dashboard" &&
-                    (getAuthToken() ? (
-                      <DashboardPage navigate={navigate} />
-                    ) : (
-                      <AuthPage mode="login" navigate={navigate} />
-                    ))}
+
+                    <Route
+                      path="/courses/:courseId"
+                      element={<CourseDetailRoute navigate={navigate} />}
+                    />
+
+                    <Route
+                      path="/teachers"
+                      element={<PublicTeachersPage navigate={navigate} />}
+                    />
+
+                    <Route
+                      path="/teachers/:teacherId"
+                      element={<TeacherPlatformRoute navigate={navigate} />}
+                    />
+
+                    <Route
+                      path="/teachers/:teacherId/course/:courseId"
+                      element={<CourseDetailRoute navigate={navigate} />}
+                    />
+
+                    <Route
+                      path="/dashboard"
+                      element={
+                        <DashboardRoute
+                          navigate={navigate}
+                          requestedFrom={requestedFrom}
+                        />
+                      }
+                    />
+
+                    <Route
+                      path="/dashboard/:section"
+                      element={
+                        <DashboardRoute
+                          navigate={navigate}
+                          requestedFrom={requestedFrom}
+                        />
+                      }
+                    />
+
+                    <Route path="*" element={<Navigate to="/" replace />} />
+                  </Routes>
                 </Suspense>
                 {view !== "dashboard" && <PlatformFooter navigate={navigate} />}
               </div>
@@ -496,5 +426,67 @@ export default function App() {
         </div>
       </MotionConfig>
     </div>
+  )
+}
+
+function CourseDetailRoute({ navigate }: { navigate: NavigateFn }) {
+  const { courseId, teacherId } = useParams()
+
+  if (!courseId) return <Navigate to="/courses" replace />
+
+  return (
+    <CourseDetailsPage
+      courseId={courseId}
+      teacherId={teacherId}
+      navigate={navigate}
+      onBack={
+        teacherId
+          ? () =>
+              navigate("teacher:platform", {
+                teacherId,
+              })
+          : undefined
+      }
+    />
+  )
+}
+
+function TeacherPlatformRoute({ navigate }: { navigate: NavigateFn }) {
+  const { teacherId } = useParams()
+
+  if (!teacherId) return <Navigate to="/teachers" replace />
+
+  return <TeacherPlatformPage teacherId={teacherId} navigate={navigate} />
+}
+
+function DashboardRoute({
+  navigate,
+  requestedFrom,
+}: {
+  navigate: NavigateFn
+  requestedFrom?: string
+}) {
+  const location = useLocation()
+
+  const { section } = useParams()
+
+  if (!getAuthToken()) {
+    return (
+      <Navigate
+        to="/login"
+        replace
+        state={{ from: requestedFrom ?? location.pathname }}
+      />
+    )
+  }
+
+  return <DashboardPage navigate={navigate} section={section} />
+}
+
+export default function App() {
+  return (
+    <BrowserRouter basename={appBasePath() || "/"}>
+      <AppLayout />
+    </BrowserRouter>
   )
 }
