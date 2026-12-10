@@ -13,6 +13,10 @@ export const fieldLabels: Record<string, string> = {
 
   firstName: "الاسم الأول",
 
+  secondName: "الاسم الثاني",
+
+  thirdName: "الاسم الثالث",
+
   lastName: "اسم العائلة",
 
   email: "البريد الإلكتروني",

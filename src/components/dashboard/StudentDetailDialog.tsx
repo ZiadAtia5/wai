@@ -102,7 +102,8 @@ export default function StudentDetailDialog({
           <div className="min-w-0">
             <h2
               id="student-detail-title"
-              className="truncate text-lg font-bold text-ink sm:text-xl"
+              dir="auto"
+              className="break-words text-lg font-bold leading-7 text-ink sm:text-xl"
             >
               {title}
             </h2>

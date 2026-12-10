@@ -732,7 +732,10 @@ export default function TeacherStudentProgress() {
                       >
                         <PersonAvatar name={student.name} size="sm" />
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm font-bold text-ink">
+                          <span
+                            dir="auto"
+                            className="block break-words text-sm font-bold leading-6 text-ink"
+                          >
                             {student.name}
                           </span>
                           <span className="mt-1 block text-xs text-ink-muted">
