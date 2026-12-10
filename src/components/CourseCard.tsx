@@ -12,6 +12,8 @@ import CourseTeacherAvatar from "./CourseTeacherAvatar";
 
 import { formatEgp } from "../utils/currency";
 
+import { subjectLabel } from "../utils/format";
+
 type CourseRecord = Record<string, unknown>;
 
 interface CourseCardProps {
@@ -80,8 +82,8 @@ export default function CourseCard({
 }: CourseCardProps) {
   const resolvedTitle = String(title ?? course.title ?? course.name ?? "دورة");
 
-  const resolvedSubject = String(
-    subject ?? course.subjectName ?? nestedRecord(course.subject).name ?? "",
+  const resolvedSubject = subjectLabel(
+    subject ?? course.subjectName ?? nestedRecord(course.subject).name,
   );
 
   const resolvedTeacherName = String(

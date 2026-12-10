@@ -96,3 +96,55 @@ export const nounForms = {
   teacher: { one: "معلم", two: "معلمان", few: "معلمون", many: "معلمًا" },
   subject: { one: "مادة", two: "مادتان", few: "مواد", many: "مادة" },
 } satisfies Record<string, ArabicPluralForms>
+
+/**
+ * Subject names are typed into the database by hand, and some were saved in
+ * English ("math", "Physics") while the whole interface is Arabic, so a chip
+ * read "المادة: math". Known subjects get their Arabic name, a level after the
+ * name is kept ("math 1" → "الرياضيات 1"), and anything else is dropped so the
+ * screen never prints a bare English word next to Arabic labels.
+ */
+const arabicSubjectNames: Record<string, string> = {
+  math: "الرياضيات",
+  maths: "الرياضيات",
+  mathematics: "الرياضيات",
+  physics: "الفيزياء",
+  chemistry: "الكيمياء",
+  biology: "الأحياء",
+  science: "العلوم",
+  english: "اللغة الإنجليزية",
+  arabic: "اللغة العربية",
+  french: "اللغة الفرنسية",
+  german: "اللغة الألمانية",
+  history: "التاريخ",
+  geography: "الجغرافيا",
+  "social studies": "الدراسات الاجتماعية",
+  "computer science": "علوم الحاسب",
+  cs: "علوم الحاسب",
+  programming: "البرمجة",
+  "information technology": "تكنولوجيا المعلومات",
+  it: "تكنولوجيا المعلومات",
+}
+
+/** The Arabic name of a subject, or "" when there is nothing readable to show. */
+export function subjectLabel(value: unknown): string {
+  const text =
+    typeof value === "string" || typeof value === "number"
+      ? String(value).trim()
+      : ""
+
+  if (!text) return ""
+
+  // Already Arabic: show it exactly as the teacher wrote it.
+  if (/[\u0600-\u06FF]/.test(text)) return text
+
+  const parts = /^([\p{L}\s.+#-]+?)\s*(\d+)?$/u.exec(text)
+
+  const name = (parts?.[1] ?? text).trim().toLowerCase().replace(/\s+/g, " ")
+
+  const arabic = arabicSubjectNames[name]
+
+  if (!arabic) return ""
+
+  return parts?.[2] ? `${arabic} ${parts[2]}` : arabic
+}
