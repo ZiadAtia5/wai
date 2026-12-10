@@ -31,6 +31,8 @@ import {
 
 import CourseCard from "../CourseCard"
 
+import { useCourseDetails } from "../../hooks/useCourseDetails"
+
 import CoursePagination from "../CoursePagination"
 
 import TeacherStudentProgress from "./TeacherStudentProgress"
@@ -786,6 +788,19 @@ function apiIdentifier(value: unknown): number | string | null {
   return Number.isFinite(numericValue) ? numericValue : value
 }
 
+/** Arabic counts: 1 is "سؤال واحد", 2 "سؤالان", and the plural changes at 11. */
+function questionsLabel(count: number): string {
+  if (!Number.isFinite(count) || count <= 0) return "لا توجد أسئلة"
+
+  if (count === 1) return "سؤال واحد"
+
+  if (count === 2) return "سؤالان"
+
+  if (count <= 10) return `${count} أسئلة`
+
+  return `${count} سؤالًا`
+}
+
 function allowsMultipleAnswers(question: RecordValue): boolean {
   if (
     question.allowMultipleAnswers === true ||
@@ -1161,6 +1176,19 @@ export default function RoleForms({
   const isAdmin = role.includes("admin")
 
   const isTeacher = role.includes("teacher")
+
+  const studentEnrollmentCourseIds =
+    !isAdmin && !isTeacher && section === "courses"
+      ? listFrom(data).map((enrollment) => {
+          const course = asRecord(enrollment.course)
+
+          return String(
+            enrollment.courseId ?? course.id ?? course.courseId ?? "",
+          )
+        })
+      : []
+
+  const courseDetails = useCourseDetails(studentEnrollmentCourseIds)
 
   useEffect(() => {
     if (section !== "profile") setEditingProfile(false)
@@ -2594,7 +2622,7 @@ export default function RoleForms({
             [
               "published",
 
-              "منشورة",
+              "منشورة للعامة",
 
               teacherCourses.filter(getTeacherCoursePublished).length,
             ],
@@ -3099,11 +3127,14 @@ export default function RoleForms({
                 const courseId =
                   enrollment.courseId ?? course.id ?? course.courseId
 
+                const details = courseDetails.get(String(courseId ?? ""))
+
                 const title =
                   enrollment.courseTitle ??
                   enrollment.courseName ??
                   course.title ??
                   course.name ??
+                  details?.title ??
                   `دورة ${index + 1}`
 
                 const teacherName =
@@ -3144,13 +3175,23 @@ export default function RoleForms({
                     key={String(enrollment.id ?? courseId ?? index)}
                     course={{
                       ...course,
+                      ...(details?.coverImageUrl
+                        ? { coverImageUrl: details.coverImageUrl }
+                        : {}),
                       teacher: enrollment.teacher ?? course.teacher,
                       teacherId: enrollment.teacherId ?? course.teacherId,
                     }}
                     title={String(title)}
-                    subject={subject == null ? undefined : String(subject)}
+                    description={details?.description}
+                    subject={
+                      subject == null
+                        ? details?.subjectName
+                        : String(subject)
+                    }
                     teacherName={
-                      teacherName == null ? undefined : String(teacherName)
+                      teacherName == null
+                        ? details?.teacherName
+                        : String(teacherName)
                     }
                     statusLabel={status.label}
                     statusTone={status.tone}
@@ -3692,8 +3733,8 @@ export default function RoleForms({
                           </p>
                         )}
                       <p className="mt-2 text-xs text-ink-muted">
-                        {listFrom(quiz.questions).length} أسئلة · أجب عن كل سؤال
-                        قبل التسليم
+                        {questionsLabel(listFrom(quiz.questions).length)} · أجب عن كل
+                        سؤال قبل التسليم
                       </p>
                       <p className="mt-1 text-xs text-ink-muted">
                         {quiz.passingScore !== undefined &&

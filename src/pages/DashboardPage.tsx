@@ -105,11 +105,11 @@ import { notifyError, notifySuccess } from "../utils/notifications"
 
 import { LIST_PAGE_SIZE, fetchAllPages, readApiPaging } from "../utils/pagination"
 
-import { academicYearLabel, useAcademicYears } from "../hooks/useAcademicYears"
-
 import { enrollmentStatus as courseEnrollmentStatus } from "../utils/courseEnrollments"
 
 import { useApiQuery } from "../hooks/useApiQuery"
+
+import { useCourseDetails } from "../hooks/useCourseDetails"
 
 import StudentDetailsCard, {
   fieldLabels,
@@ -1405,6 +1405,14 @@ export default function DashboardPage({
     studentOverview?.enrollments,
   )
 
+  const studentCourseDetails = useCourseDetails(
+    studentOverviewCourses.map((enrollment) => {
+      const course = isRecord(enrollment.course) ? enrollment.course : {}
+
+      return String(enrollment.courseId ?? course.id ?? course.courseId ?? "")
+    }),
+  )
+
   const studentEnrollmentTotal = studentOverviewCourses.filter(
     (enrollment) => courseEnrollmentStatus(enrollment) === "approved",
   ).length
@@ -1968,7 +1976,10 @@ export default function DashboardPage({
 
     clearAuthMetadata("eduhub.auth.image")
 
-    navigate("landing")
+    // Leave the dashboard with a real page load instead of a client-side
+    // route change: the landing page's entrance animations only run on a fresh
+    // mount, so a router-only jump could land on a fully transparent page.
+    window.location.replace("/")
   }
 
   const roleCardTone = "border-emerald-900/10 bg-surface"
@@ -2027,6 +2038,8 @@ export default function DashboardPage({
     enrollments: "طلبات الالتحاق",
 
     notifications: "الإشعارات",
+
+    "student-progress": "تقدم الطلاب",
 
     "change-password": "تغيير كلمة المرور",
   }
@@ -2470,16 +2483,16 @@ export default function DashboardPage({
                 loading && <DashboardOverviewSkeleton />}
               {teacherStats.length > 0 && (
                 <>
-                  <dl className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                  <dl className="mb-5 grid grid-cols-2 gap-2 sm:gap-3 xl:grid-cols-4">
                     {teacherStats.map(([key, value]) => (
                       <div
                         key={key}
-                        className={`rounded-xl border p-4 shadow-sm ${roleCardTone}`}
+                        className={`flex min-w-0 items-center justify-between gap-2 rounded-xl border px-3 py-2.5 shadow-sm sm:px-4 sm:py-3 ${roleCardTone}`}
                       >
-                        <dt className="text-sm font-medium text-ink-muted">
+                        <dt className="min-w-0 text-xs font-medium leading-5 text-ink-muted sm:text-sm">
                           {fieldLabels[key] ?? "مؤشر إضافي"}
                         </dt>
-                        <dd className="mt-2 text-2xl font-bold text-nuwa-deep">
+                        <dd className="shrink-0 text-xl font-bold tabular-nums text-nuwa-deep sm:text-2xl">
                           <AnimatedNumber value={formatValue(key, value)} />
                         </dd>
                       </div>
@@ -2915,6 +2928,10 @@ export default function DashboardPage({
                                     teacher.fullName ??
                                     teacher.name
 
+                                  const details = studentCourseDetails.get(
+                                    String(courseId ?? ""),
+                                  )
+
                                   const canOpenCourse =
                                     enrollmentStatus(enrollment) === "approved"
 
@@ -2963,10 +2980,11 @@ export default function DashboardPage({
                                           enrollment.teacherId ??
                                           course.teacherId,
                                       }}
-                                      title={String(title)}
+                                      title={String(title || details?.title || "")}
+                                      description={details?.description}
                                       teacherName={
                                         teacherName == null
-                                          ? undefined
+                                          ? details?.teacherName
                                           : String(teacherName)
                                       }
                                       statusLabel={enrollmentStatusLabel(
@@ -3374,13 +3392,21 @@ export default function DashboardPage({
                               ? record.actor
                               : {}
 
-                          const senderName = String(
+                          const hasSender = Boolean(
                             record.senderName ??
                               record.actorName ??
                               sender.fullName ??
-                              sender.name ??
-                              "إشعار من المنصة",
+                              sender.name,
                           )
+
+                          const senderName = hasSender
+                            ? String(
+                                record.senderName ??
+                                  record.actorName ??
+                                  sender.fullName ??
+                                  sender.name,
+                              )
+                            : "إشعار من المنصة"
 
                           const message =
                             record.message ??
@@ -3438,15 +3464,24 @@ export default function DashboardPage({
                               <div className="p-3 sm:p-4">
                                 <div className="flex items-start gap-2.5">
                                   <div className="relative shrink-0 rounded-xl bg-nuwa-soft p-0.5 ring-1 ring-emerald-900/5">
-                                    <PersonAvatar
-                                      name={senderName}
-                                      imageUrl={String(
-                                        sender.avatarUrl ??
-                                          sender.profileImageUrl ??
-                                          "",
-                                      )}
-                                      size="sm"
-                                    />
+                                    {hasSender ? (
+                                      <PersonAvatar
+                                        name={senderName}
+                                        imageUrl={String(
+                                          sender.avatarUrl ??
+                                            sender.profileImageUrl ??
+                                            "",
+                                        )}
+                                        size="sm"
+                                      />
+                                    ) : (
+                                      <span
+                                        aria-hidden="true"
+                                        className="grid size-10 place-items-center rounded-full bg-nuwa-soft text-nuwa-base"
+                                      >
+                                        <Bell size={17} />
+                                      </span>
+                                    )}
                                     {unread && (
                                       <span className="absolute -bottom-1 -left-1 size-3 rounded-full border-2 border-white bg-emerald-500 shadow-sm" />
                                     )}

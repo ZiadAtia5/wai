@@ -71,6 +71,14 @@ export const fieldLabels: Record<string, string> = {
 
   totalEnrollments: "عدد الاشتراكات",
 
+  completionsCount: "الدورات المكتملة",
+
+  completionCount: "الدورات المكتملة",
+
+  completedCourses: "الدورات المكتملة",
+
+  totalCompletions: "الدورات المكتملة",
+
   lessonCount: "عدد الدروس",
 
   lessonsCount: "عدد الدروس",
