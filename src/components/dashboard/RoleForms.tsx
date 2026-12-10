@@ -35,7 +35,7 @@ import CourseCard from "../CourseCard"
 
 import { useCourseDetails } from "../../hooks/useCourseDetails"
 
-import { countLabel, nounForms } from "../../utils/format"
+import { countLabel, formatCount, formatPercent, nounForms } from "../../utils/format"
 
 import CoursePagination from "../CoursePagination"
 
@@ -215,8 +215,72 @@ function profileImageSource(record: RecordValue): string {
   return typeof candidate === "string" ? candidate : ""
 }
 
-function listFrom(value: unknown): RecordValue[] {
-  value = unwrapApiResponse(value)
+/**
+ * What the API answers when a student submits an attempt: the score of that
+ * attempt, the quiz total, the percentage and whether it counts as a pass.
+ * Only the result is read here - the questions, the chosen options and the
+ * correct answers are never shown back to the student.
+ */
+interface QuizAttemptResult {
+  score: number | null
+  totalPoints: number | null
+  percentage: number | null
+  passed: boolean | null
+}
+
+function quizAttemptResult(value: unknown): QuizAttemptResult {
+  const record = asRecord(unwrapApiResponse(value))
+
+  const amount = (...candidates: unknown[]): number | null => {
+    for (const candidate of candidates) {
+      const number =
+        typeof candidate === "number"
+          ? candidate
+          : typeof candidate === "string" && candidate.trim()
+            ? Number(candidate)
+            : Number.NaN
+
+      if (Number.isFinite(number)) return number
+    }
+
+    return null
+  }
+
+  const passed = record.passed ?? record.isPassed
+
+  return {
+    score: amount(record.score, record.earnedPoints),
+
+    totalPoints: amount(
+      record.totalPoints,
+      record.totalScore,
+      record.maxScore,
+    ),
+
+    percentage: amount(record.percentage, record.scorePercentage),
+
+    passed: typeof passed === "boolean" ? passed : null,
+  }
+}
+
+/** "4 من 5 · 80٪" - the parts of the result the API actually sent. */
+function quizResultLabel(result: QuizAttemptResult): string {
+  const parts: string[] = []
+
+  if (result.score !== null && result.totalPoints !== null) {
+    parts.push(
+      `${formatCount(result.score)} من ${formatCount(result.totalPoints)}`,
+    )
+  } else if (result.score !== null) {
+    parts.push(formatCount(result.score))
+  }
+
+  if (result.percentage !== null) parts.push(formatPercent(result.percentage))
+
+  return parts.join(" · ")
+}
+
+function listFrom(value: unknown): RecordValue[] {  value = unwrapApiResponse(value)
 
   if (Array.isArray(value))
     return value.filter(
@@ -1182,6 +1246,9 @@ export default function RoleForms({
 
   const [quizAnswers, setQuizAnswers] = useState<Record<string, string[]>>({})
 
+  /** The last submitted attempt, shown to the student as their score. */
+  const [quizResult, setQuizResult] = useState<QuizAttemptResult | null>(null)
+
   const quizSubmitLock = useRef(false)
 
   const normalizedData = unwrapApiResponse(data)
@@ -1889,6 +1956,8 @@ export default function RoleForms({
 
     setQuizAttemptsUsed(0)
 
+    setQuizResult(null)
+
     setQuizAnswers({})
 
     try {
@@ -2074,7 +2143,11 @@ export default function RoleForms({
     onFeedback("")
 
     try {
-      await quizzesApi.submitAttempt(String(quiz.id), { answers })
+      const attempt = await quizzesApi.submitAttempt(String(quiz.id), {
+        answers,
+      })
+
+      setQuizResult(quizAttemptResult(attempt))
 
       const nextAttemptsUsed = quizAttemptsUsed + 1
       const maxAttempts = Math.max(1, Number(quiz.maxAttempts) || 1)
@@ -3873,6 +3946,31 @@ export default function RoleForms({
                   </button>
                 </div>
               )}
+              {quiz && quizResult && quizResultLabel(quizResult) !== "" && (
+                <div
+                  role="status"
+                  className={`mt-3 rounded-xl border p-4 ${
+                    quizResult.passed === false
+                      ? "border-danger/20 bg-danger-light"
+                      : "border-success/20 bg-success-light"
+                  }`}
+                >
+                  <p className="text-sm font-bold text-ink">
+                    درجتك في هذه المحاولة: {quizResultLabel(quizResult)}
+                  </p>
+                  {quizResult.passed !== null && (
+                    <p
+                      className={`mt-1 text-sm font-bold ${
+                        quizResult.passed ? "text-success" : "text-danger"
+                      }`}
+                    >
+                      {quizResult.passed
+                        ? "ناجح، تجاوزت درجة النجاح."
+                        : "لم تحقق درجة النجاح."}
+                    </p>
+                  )}
+                </div>
+              )}
               {quiz &&
                 (quizSubmitted ? (
                   <div
@@ -3884,8 +3982,7 @@ export default function RoleForms({
                     </p>
                     <p className="mt-1 text-sm leading-6 text-ink">
                       استُخدمت كل المحاولات المتاحة ({quizAttemptsUsed} من{" "}
-                      {Math.max(1, Number(quiz?.maxAttempts) || 1)}). لن تظهر
-                      الإجابات الصحيحة أو الخاطئة أو الدرجة في حساب الطالب.
+                      {Math.max(1, Number(quiz?.maxAttempts) || 1)}).
                     </p>
                   </div>
                 ) : (
