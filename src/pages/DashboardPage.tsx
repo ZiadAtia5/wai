@@ -327,7 +327,16 @@ function getSections(
           }
 
           const [requestsResult, coursesResult] = await Promise.allSettled([
-            teachersApi.enrollmentRequests(query),
+            fetchAllPages(
+              (paging) =>
+                teachersApi.enrollmentRequests({
+                  ...paging,
+
+                  status: "all",
+                } as PageQuery),
+
+              { status: "all" },
+            ),
 
             teachersApi.coursesMine({ page: 1, pageSize: LIST_PAGE_SIZE }),
           ])
@@ -1566,6 +1575,34 @@ export default function DashboardPage({
 
       setActionFeedback(
         cause instanceof Error ? cause.message : "تعذر تحديث الطلب.",
+      )
+
+      return false
+    } finally {
+      setActionLoading(null)
+    }
+  }
+
+  async function handleReturnToPending(id: string): Promise<boolean> {
+    setActionFeedback("")
+
+    try {
+      setActionLoading(`${id}-pending`)
+
+      await teachersApi.returnEnrollmentToPending(id)
+
+      setActionFeedback(
+        "تم إرجاع الطالب إلى قائمة الانتظار، ويحتفظ بتقدمه في الدورة.",
+      )
+
+      setReloadKey((key) => key + 1)
+
+      return true
+    } catch (cause) {
+      setActionFeedback(
+        cause instanceof Error
+          ? cause.message
+          : "تعذر إرجاع الطالب إلى قائمة الانتظار.",
       )
 
       return false
@@ -3254,6 +3291,11 @@ export default function DashboardPage({
                     useTeacherEnrollmentMock
                       ? handleMockEnrollment
                       : handleEnrollment
+                  }
+                  onReturnToPending={
+                    role.includes("teacher") && !useTeacherEnrollmentMock
+                      ? handleReturnToPending
+                      : undefined
                   }
                 />
               ) : (

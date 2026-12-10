@@ -5,6 +5,7 @@ import {
   Check,
   ChevronDown,
   Clock3,
+  RotateCcw,
   Search,
   UsersRound,
   X,
@@ -63,6 +64,9 @@ interface TeacherEnrollmentRequestsProps {
     approve: boolean,
     rejectionAlreadyConfirmed?: boolean,
   ) => Promise<boolean>;
+
+  /** Teacher only: puts an approved enrollment back on the waiting list. */
+  onReturnToPending?: (requestId: string) => Promise<boolean>;
 }
 
 interface EnrollmentFilter {
@@ -460,6 +464,8 @@ export default function TeacherEnrollmentRequests({
   onRetry,
 
   onDecision,
+
+  onReturnToPending,
 }: TeacherEnrollmentRequestsProps) {
   const confirm = useConfirmation();
   const [query, setQuery] = useState("");
@@ -565,6 +571,39 @@ export default function TeacherEnrollmentRequests({
         course.title.toLocaleLowerCase("ar-EG").includes(search) ||
         course.requests.length > 0,
     );
+
+  async function returnToPending(request: EnrollmentRequest) {
+    if (!onReturnToPending) return;
+
+    const confirmed = await confirm({
+      title: "إرجاع الطالب إلى قائمة الانتظار؟",
+
+      message:
+        "سيرجع الطالب إلى قائمة انتظار الموافقة على هذه الدورة، ويحتفظ بكل تقدمه فيها. لن يتمكن من دخول الدورة حتى توافق على طلبه مرة أخرى.",
+
+      variant: "warning",
+
+      confirmText: "إرجاع إلى الانتظار",
+    });
+
+    if (!confirmed) return;
+
+    setBusyRequests((current) => [...current, request.id]);
+
+    try {
+      const succeeded = await onReturnToPending(request.id);
+
+      if (succeeded) {
+        setStatusOverrides((current) => ({
+          ...current,
+
+          [request.id]: "pending",
+        }));
+      }
+    } finally {
+      setBusyRequests((current) => current.filter((id) => id !== request.id));
+    }
+  }
 
   async function decide(request: EnrollmentRequest, approve: boolean) {
     if (request.status === "approved" && !approve) {
@@ -955,6 +994,24 @@ export default function TeacherEnrollmentRequests({
                                   {request.note}
                                 </p>
                               )}
+                              {request.status === "approved" &&
+                                onReturnToPending && (
+                                  <div className="mt-4 flex flex-wrap gap-2 border-t border-neutral-100 pt-3">
+                                    <button
+                                      type="button"
+                                      disabled={busyRequests.includes(
+                                        request.id,
+                                      )}
+                                      onClick={() =>
+                                        void returnToPending(request)
+                                      }
+                                      className="inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-800 transition hover:border-amber-300 hover:bg-amber-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700 disabled:cursor-wait disabled:opacity-60"
+                                    >
+                                      <RotateCcw size={16} /> إرجاع إلى قائمة
+                                      الانتظار
+                                    </button>
+                                  </div>
+                                )}
                               {request.status === "pending" && (
                                 <div className="mt-4 flex flex-wrap gap-2 border-t border-neutral-100 pt-3">
                                   <button

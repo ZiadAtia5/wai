@@ -110,6 +110,16 @@ export const adminApi = {
   updateTeacher: (id: string | number, body: ApiObject) =>
     put<unknown>(`/admin/teachers/${idPath(id)}`, body),
 
+  /** The plain call answers 409 with what it would destroy; force deletes it all. */
+  deleteTeacher: (id: string | number, force = false) =>
+    del<void>(`/admin/teachers/${idPath(id)}${force ? "?force=true" : ""}`),
+
+  disableTeacher: (id: string | number) =>
+    put<unknown>(`/admin/teachers/${idPath(id)}/disable`),
+
+  enableTeacher: (id: string | number) =>
+    put<unknown>(`/admin/teachers/${idPath(id)}/enable`),
+
   students: (query: PageQuery = {}) =>
     get<unknown>(`/admin/students${queryString(query)}`),
 
@@ -251,6 +261,10 @@ export const teachersApi = {
 
   rejectEnrollment: (id: string | number) =>
     put<unknown>(`/teachers/me/enrollment-requests/${idPath(id)}/reject`),
+
+  /** Puts an approved enrollment back on the waiting list; progress is kept. */
+  returnEnrollmentToPending: (id: string | number) =>
+    put<unknown>(`/teachers/me/enrollment-requests/${idPath(id)}/pending`),
 
   createModule: (courseId: string | number, body: ApiObject) =>
     post<unknown>(`/teachers/me/courses/${idPath(courseId)}/modules`, body),

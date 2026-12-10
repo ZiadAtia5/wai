@@ -20,6 +20,8 @@ import {
   Pencil,
   Play,
   Plus,
+  Power,
+  PowerOff,
   Trash2,
 } from "lucide-react"
 
@@ -939,6 +941,25 @@ function attemptRecords(value: unknown): RecordValue[] {
 
 const fieldClass =
   "h-10 w-full rounded-lg border border-stroke bg-white px-3 text-sm text-ink"
+
+/** The admin list answers firstName/lastName, so the card names the person, not the email. */
+function teacherName(teacher: RecordValue): string {
+  const fullName = [teacher.firstName, teacher.lastName]
+    .map((part) => (typeof part === "string" ? part.trim() : ""))
+    .filter(Boolean)
+    .join(" ")
+
+  const value =
+    fullName ||
+    teacher.fullName ||
+    teacher.name ||
+    teacher.email ||
+    teacher.id
+
+  return typeof value === "string" || typeof value === "number"
+    ? String(value)
+    : ""
+}
 
 const labelClass = "grid gap-1 text-xs font-semibold text-ink-muted"
 
@@ -2050,6 +2071,94 @@ export default function RoleForms({
     }
   }
 
+  async function toggleTeacherActive(id: string, disable: boolean) {
+    const confirmed = await confirm({
+      title: disable ? "تعطيل حساب المعلم؟" : "تفعيل حساب المعلم؟",
+
+      message: disable
+        ? "سيتوقف دخول المعلم إلى المنصة، وتبقى دوراته وبيانات طلابه كما هي. يمكنك تفعيله مرة أخرى في أي وقت."
+        : "سيتمكن المعلم من تسجيل الدخول إلى المنصة من جديد، وتبقى كل بياناته كما هي.",
+
+      variant: disable ? "warning" : "info",
+
+      confirmText: disable ? "تعطيل الحساب" : "تفعيل الحساب",
+
+      onConfirm: async () => {
+        if (disable) await adminApi.disableTeacher(id)
+        else await adminApi.enableTeacher(id)
+      },
+    })
+
+    if (!confirmed) return
+
+    onFeedback(disable ? "تم تعطيل حساب المعلم." : "تم تفعيل حساب المعلم.")
+
+    onSaved()
+  }
+
+  async function deleteTeacher(id: string, name: string) {
+    const confirmed = await confirm({
+      title: "حذف المعلم نهائيًا؟",
+
+      message: `سيتم حذف حساب ${name} نهائيًا، ولن يستطيع تسجيل الدخول بعد ذلك.`,
+
+      variant: "danger",
+
+      confirmText: "حذف المعلم",
+    })
+
+    if (!confirmed) return
+
+    setBusy(true)
+
+    onFeedback("")
+
+    try {
+      await adminApi.deleteTeacher(id)
+    } catch (cause) {
+      setBusy(false)
+
+      const message =
+        cause instanceof Error && cause.message
+          ? cause.message
+          : "تعذر حذف المعلم."
+
+      // The teacher still owns courses or student records: the API answers 409
+      // with what it would destroy and asks for the same request with ?force=true.
+      const needsForce =
+        cause instanceof ApiError &&
+        (cause.status === 409 || /force=true/i.test(message))
+
+      if (!needsForce) {
+        onFeedback(message)
+
+        return
+      }
+
+      const forced = await confirm({
+        title: "حذف المعلم مع بياناته؟",
+
+        message: `سيتم حذف دورات المعلم وطلبات الالتحاق ومحاولات الاختبارات وتقدم الدروس نهائيًا مع حسابه، ولا يمكن التراجع عن ذلك.\n\n${message}`,
+
+        variant: "danger",
+
+        confirmText: "حذف نهائي مع البيانات",
+
+        onConfirm: async () => {
+          await adminApi.deleteTeacher(id, true)
+        },
+      })
+
+      if (!forced) return
+    } finally {
+      setBusy(false)
+    }
+
+    onFeedback("تم حذف المعلم نهائيًا.")
+
+    onSaved()
+  }
+
   if (loading && section === "profile")
     return <ProfileSkeleton admin={isAdmin} />
 
@@ -2269,12 +2378,7 @@ export default function RoleForms({
                   )}
                   <div className="mb-4 flex items-start justify-between gap-3">
                     <PersonAvatar
-                      name={String(
-                        teacher.fullName ??
-                          teacher.name ??
-                          teacher.email ??
-                          "مدرس",
-                      )}
+                      name={teacherName(teacher) || "مدرس"}
                       imageUrl={String(
                         teacher.avatarUrl ??
                           teacher.profileImageUrl ??
@@ -2317,13 +2421,14 @@ export default function RoleForms({
                     </button>
                   </div>
                   <h3 className="font-bold text-ink">
-                    {String(
-                      teacher.fullName ??
-                        teacher.name ??
-                        teacher.email ??
-                        teacher.id,
-                    )}
+                    {teacherName(teacher)}
                   </h3>
+                  {teacher.isActive === false && (
+                    <span className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800 ring-1 ring-inset ring-amber-600/20">
+                      <PowerOff size={13} aria-hidden="true" /> معطّل — لا يستطيع
+                      تسجيل الدخول
+                    </span>
+                  )}
                   {teacherDetails.email != null &&
                     String(teacherDetails.email).trim() !== "" && (
                       <p className="mt-1 break-all text-xs text-ink-muted">
@@ -2379,6 +2484,46 @@ export default function RoleForms({
                         "التخصص غير محدد",
                     )}
                   </span>
+                  <div className="mt-4 flex flex-wrap gap-2 border-t border-stroke pt-3">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        void toggleTeacherActive(
+                          String(teacher.id),
+                          teacher.isActive !== false,
+                        )
+                      }
+                      className={`inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs font-bold transition disabled:cursor-wait disabled:opacity-50 ${
+                        teacher.isActive === false
+                          ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                          : "border-stroke bg-white text-ink hover:bg-canvas"
+                      }`}
+                    >
+                      {teacher.isActive === false ? (
+                        <Power size={15} />
+                      ) : (
+                        <PowerOff size={15} />
+                      )}
+                      {teacher.isActive === false
+                        ? "تفعيل المعلم"
+                        : "تعطيل المعلم"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        void deleteTeacher(
+                          String(teacher.id),
+                          teacherName(teacher) || "المعلم",
+                        )
+                      }
+                      className="inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-danger transition hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <Trash2 size={15} />
+                      حذف المعلم
+                    </button>
+                  </div>
                 </article>
               )
             })}
