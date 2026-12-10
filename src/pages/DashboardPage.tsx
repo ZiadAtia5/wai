@@ -51,6 +51,7 @@ import { enrollmentStatus } from "../utils/courseEnrollments"
 
 import {
   adminApi,
+  coursesApi,
   enrollmentsApi,
   notificationsApi,
   studentsApi,
@@ -705,6 +706,86 @@ function getNotificationRecords(data: unknown): Record<string, unknown>[] {
     : []
 }
 
+/** Where a notification's action goes: a dashboard section, or the course page. */
+type NotificationTarget =
+  | { kind: "section"; section: string }
+  | { kind: "course"; courseId: string }
+
+/** Each notice type opens the screen that shows the thing it is about, per role. */
+const notificationSectionByType: Record<
+  string,
+  { admin?: string; teacher?: string; student?: string }
+> = {
+  "subject-proposal": { admin: "subject-proposals" },
+
+  "subject-approved": { admin: "subject-proposals" },
+
+  "student-approval": { admin: "pending" },
+
+  "enrollment-request": { admin: "enrollments", teacher: "enrollments" },
+
+  "enrollment-decided": {
+    admin: "enrollments",
+    teacher: "enrollments",
+    student: "courses",
+  },
+
+  "enrollment-back-to-pending": {
+    admin: "enrollments",
+    teacher: "enrollments",
+    student: "courses",
+  },
+
+  "enrollment-cancelled": {
+    admin: "enrollments",
+    teacher: "enrollments",
+    student: "courses",
+  },
+}
+
+function notificationType(record: Record<string, unknown>): string {
+  return String(record.type ?? record.notificationType ?? "")
+    .trim()
+    .toLowerCase()
+}
+
+function notificationEntityId(record: Record<string, unknown>): string {
+  const value = record.entityId ?? record.entityID ?? record.targetId
+
+  return value === null || value === undefined ? "" : String(value).trim()
+}
+
+/**
+ * A notice written before the API carried a type and an entity id cannot be
+ * opened, so it gets no action at all.
+ */
+function notificationTarget(
+  record: Record<string, unknown>,
+
+  role: string,
+): NotificationTarget | null {
+  const type = notificationType(record)
+
+  const entityId = notificationEntityId(record)
+
+  if (!type || !entityId) return null
+
+  if (type === "course-status" || type === "course-completed")
+    return { kind: "course", courseId: entityId }
+
+  const sections = notificationSectionByType[type]
+
+  if (!sections) return null
+
+  const section = role.includes("admin")
+    ? sections.admin
+    : role.includes("teacher")
+      ? sections.teacher
+      : sections.student
+
+  return section ? { kind: "section", section } : null
+}
+
 function getEnrollmentRecords(data: unknown): Record<string, unknown>[] {
   data = unwrapApiResponse(data)
 
@@ -1120,6 +1201,11 @@ export default function DashboardPage({
   const [selectedNotification, setSelectedNotification] =
     useState<Record<string, unknown> | null>(null)
 
+  /** Course notices point at a course id; one that no longer loads is marked missing. */
+  const [courseTargetState, setCourseTargetState] = useState<
+    Record<string, "ok" | "missing">
+  >({})
+
   const [pendingCourseDialog, setPendingCourseDialog] =
     useState<Record<string, unknown> | null>(null)
 
@@ -1271,6 +1357,54 @@ export default function DashboardPage({
 
     return getNotificationRecords(payload).filter(isUnreadNotification).length
   }, [activeKey, data, notificationData])
+
+  const notificationCourseKey = useMemo(() => {
+    if (activeKey !== "notifications") return ""
+
+    const ids = getNotificationRecords(data).map((record) => {
+      const target = notificationTarget(record, role)
+
+      return target?.kind === "course" ? target.courseId : ""
+    })
+
+    return Array.from(new Set(ids.filter(Boolean))).sort().join(",")
+  }, [activeKey, data, role])
+
+  const checkedCourseTargets = useRef(new Set<string>())
+
+  useEffect(() => {
+    const ids = notificationCourseKey ? notificationCourseKey.split(",") : []
+
+    const unchecked = ids.filter((id) => !checkedCourseTargets.current.has(id))
+
+    if (!unchecked.length) return
+
+    let cancelled = false
+
+    void (async () => {
+      const checked: Record<string, "ok" | "missing"> = {}
+
+      for (const id of unchecked) {
+        checkedCourseTargets.current.add(id)
+
+        try {
+          await coursesApi.detail(id)
+
+          checked[id] = "ok"
+        } catch (cause) {
+          if (cause instanceof ApiError && cause.status === 404)
+            checked[id] = "missing"
+        }
+      }
+
+      if (!cancelled && Object.keys(checked).length)
+        setCourseTargetState((current) => ({ ...current, ...checked }))
+    })()
+
+    return () => {
+      cancelled = true
+    }
+  }, [notificationCourseKey])
 
   useEffect(() => {
     const refresh = () => {
@@ -1648,6 +1782,36 @@ export default function DashboardPage({
     } finally {
       setActionLoading(null)
     }
+  }
+
+  async function openNotificationTarget(
+    record: Record<string, unknown>,
+
+    target: NotificationTarget,
+  ) {
+    const id = record.id ?? record.notificationId
+
+    if (id !== undefined && id !== null && isUnreadNotification(record)) {
+      try {
+        await notificationsApi.markRead(String(id))
+
+        setReloadKey((key) => key + 1)
+
+        setNotificationReloadKey((key) => key + 1)
+      } catch {
+        // Opening the notice still matters; the read flag can wait.
+      }
+    }
+
+    setSelectedNotification(null)
+
+    if (target.kind === "course") {
+      navigate("public:course-detail", { courseId: target.courseId })
+
+      return
+    }
+
+    changeDashboardSection(target.section)
   }
 
   async function handleMarkRead(id?: string): Promise<boolean> {
@@ -3569,9 +3733,18 @@ export default function DashboardPage({
                             record.createdOn ??
                             record.date
 
+                          const target = notificationTarget(record, role)
+
+                          const targetCourseId =
+                            target?.kind === "course" ? target.courseId : ""
+
+                          const targetMissing =
+                            targetCourseId !== "" &&
+                            courseTargetState[targetCourseId] === "missing"
+
                           const details = Object.entries(record).filter(
                             ([key, value]) =>
-                              !/(^id$|id$|token|password|image|url|isread|isunread|readat|message|body|description|content|text|details|title|subject|sender|actor|createdat|sentat|createdon|date)/i.test(
+                              !/(^id$|id$|type$|token|password|image|url|isread|isunread|readat|message|body|description|content|text|details|title|subject|sender|actor|createdat|sentat|createdon|date)/i.test(
                                 key,
                               ) &&
                               value !== null &&
@@ -3600,7 +3773,7 @@ export default function DashboardPage({
                                 unread
                                   ? "border-emerald-200/80"
                                   : "border-stroke"
-                              }`}
+                              }${targetMissing ? " opacity-60" : ""}`}
                             >
                               {unread && (
                                 <div
@@ -3699,11 +3872,32 @@ export default function DashboardPage({
                                     )}
                                   </div>
                                 </div>
-                                <div className="mt-2 flex items-center justify-end">
-                                  <span className="inline-flex items-center gap-1 rounded-full bg-nuwa-ice px-2.5 py-1 text-[10px] font-bold text-nuwa-base transition group-hover:bg-nuwa-soft">
-                                    فتح <ArrowUpLeft size={12} />
-                                  </span>
-                                </div>
+                                {target && !targetMissing && (
+                                  <div className="mt-2 flex items-center justify-end">
+                                    <button
+                                      type="button"
+                                      onClick={(event) => {
+                                        event.stopPropagation()
+
+                                        void openNotificationTarget(
+                                          record,
+
+                                          target,
+                                        )
+                                      }}
+                                      className="inline-flex items-center gap-1 rounded-full bg-nuwa-ice px-2.5 py-1 text-[10px] font-bold text-nuwa-base transition hover:bg-nuwa-soft"
+                                    >
+                                      افتح <ArrowUpLeft size={12} />
+                                    </button>
+                                  </div>
+                                )}
+                                {targetMissing && (
+                                  <div className="mt-2 flex items-center justify-end">
+                                    <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-1 text-[10px] font-bold text-slate-500">
+                                      لم يعد العنصر متاحًا
+                                    </span>
+                                  </div>
+                                )}
                               </div>
                             </article>
                           )
@@ -4140,7 +4334,7 @@ export default function DashboardPage({
                 selectedNotification,
               ).filter(
                 ([key, value]) =>
-                  !/(^id$|id$|token|password|image|url|isread|isunread|readat|message|body|description|content|text|details|title|subject|sender|actor|createdat|sentat|createdon|date)/i.test(
+                  !/(^id$|id$|type$|token|password|image|url|isread|isunread|readat|message|body|description|content|text|details|title|subject|sender|actor|createdat|sentat|createdon|date)/i.test(
                     key,
                   ) &&
                   value !== null &&
@@ -4210,6 +4404,37 @@ export default function DashboardPage({
                         لا يوجد محتوى إضافي لهذا الإشعار.
                       </p>
                     )}
+                  {(() => {
+                    const target = notificationTarget(
+                      selectedNotification,
+
+                      role,
+                    )
+
+                    const missing =
+                      target?.kind === "course" &&
+                      courseTargetState[target.courseId] === "missing"
+
+                    if (!target || missing) return null
+
+                    return (
+                      <div className="mt-4 flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void openNotificationTarget(
+                              selectedNotification,
+
+                              target,
+                            )
+                          }
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-nuwa-base px-3 py-2 text-xs font-semibold text-white transition hover:bg-nuwa-base/90"
+                        >
+                          افتح <ArrowUpLeft size={12} />
+                        </button>
+                      </div>
+                    )
+                  })()}
                 </NotificationDialog>
               )
             })()}
