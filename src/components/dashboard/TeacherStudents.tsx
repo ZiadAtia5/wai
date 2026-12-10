@@ -316,13 +316,15 @@ export default function TeacherStudents() {
                     {student.name}
                   </span>
                   <span className="mt-1 flex flex-wrap items-center gap-1.5">
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${statusTone(
-                        student.status,
-                      )}`}
-                    >
-                      {enrollmentStatusLabel(student.status)}
-                    </span>
+                    {student.status && (
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${statusTone(
+                          student.status,
+                        )}`}
+                      >
+                        {enrollmentStatusLabel(student.status)}
+                      </span>
+                    )}
                     {student.courses.size > 0 && (
                       <span className="flex items-center gap-1 text-xs text-ink-muted">
                         <BookOpen size={13} aria-hidden="true" />
