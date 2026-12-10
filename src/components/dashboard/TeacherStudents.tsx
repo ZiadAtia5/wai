@@ -216,7 +216,10 @@ export default function TeacherStudents() {
               >
                 <PersonAvatar name={student.name} size="sm" />
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-bold text-ink">
+                  <span
+                    dir="auto"
+                    className="block break-words text-sm font-bold leading-6 text-ink"
+                  >
                     {student.name}
                   </span>
                   <span className="mt-1 flex items-center gap-1 text-xs text-ink-muted">

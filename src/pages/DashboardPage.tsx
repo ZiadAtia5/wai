@@ -3644,7 +3644,10 @@ export default function DashboardPage({
                                     />
                                   )}
                                   <div className="min-w-0">
-                                    <h3 className="truncate font-bold text-ink sm:text-base">
+                                    <h3
+                                      dir="auto"
+                                      className="break-words font-bold leading-6 text-ink sm:text-base"
+                                    >
                                       {activeKey === "students"
                                         ? getStudentName(record)
                                         : title}

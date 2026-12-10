@@ -917,7 +917,10 @@ export default function TeacherEnrollmentRequests({
                                 />
                                 <div className="min-w-0 flex-1">
                                   <div className="flex flex-wrap items-center justify-between gap-2">
-                                    <h4 className="font-bold text-ink">
+                                    <h4
+                                      dir="auto"
+                                      className="break-words font-bold leading-6 text-ink"
+                                    >
                                       {request.studentName}
                                     </h4>
                                     <span

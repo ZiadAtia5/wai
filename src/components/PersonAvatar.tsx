@@ -26,7 +26,12 @@ const sizeClasses = {
 };
 
 function initials(name: string) {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
+  // A name like "Mohamed Elsherif ’" must not turn its stray punctuation into
+  // an initial, so only words that actually carry a letter count.
+  const parts = name
+    .trim()
+    .split(/\s+/)
+    .filter((part) => /\p{L}/u.test(part));
   return (
     parts.length > 1
       ? `${parts[0][0]}${parts.at(-1)?.[0] ?? ""}`
