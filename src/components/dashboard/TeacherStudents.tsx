@@ -2,6 +2,10 @@ import { useCallback, useMemo, useState } from "react"
 
 import { BookOpen, Search, UsersRound } from "lucide-react"
 
+import { studentsApi, type PageQuery } from "../../api/endpoints"
+
+import { fetchAllPages } from "../../utils/pagination"
+
 import {
   enrollmentStatusLabel,
   loadTeacherEnrollments,
@@ -34,7 +38,16 @@ interface EnrolledStudent {
 
   name: string
 
+  /** The state the teacher's students endpoint reports for this student. */
+  status: string
+
   courses: Map<string, StudentCourse>
+}
+
+interface TeacherStudentsPayload {
+  students: Record<string, unknown>[]
+
+  enrollments: TeacherEnrollmentRow[]
 }
 
 function text(...values: unknown[]): string {
@@ -46,43 +59,110 @@ function text(...values: unknown[]): string {
   return value === undefined ? "" : String(value).trim()
 }
 
-/** Only an enrollment the teacher accepted (or the student finished) is a student. */
-function isEnrolled(status: string): boolean {
-  return ["approved", "completed"].includes(normalizeEnrollmentStatus(status))
+/** The teacher's own name fields arrive split, so join them when there is no full name. */
+function studentName(record: Record<string, unknown>): string {
+  const full = text(record.fullName, record.name)
+
+  if (full) return full
+
+  return [
+    record.firstName,
+
+    record.secondName,
+
+    record.thirdName,
+
+    record.lastName,
+  ]
+    .map((part) => text(part))
+    .filter(Boolean)
+    .join(" ")
 }
 
-function normalizeStudents(rows: TeacherEnrollmentRow[]): EnrolledStudent[] {
-  const students = new Map<string, EnrolledStudent>()
+function coursesOf(
+  row: TeacherEnrollmentRow,
 
-  for (const row of rows) {
-    if (!isEnrolled(row.status)) continue
+  target: Map<string, StudentCourse>,
+) {
+  const courseKey = row.courseId || row.courseTitle
 
-    const name = text(row.studentName) || `طالب #${row.studentId || row.id}`
+  if (!courseKey) return
 
-    const key = row.studentId || name
+  target.set(courseKey, {
+    id: row.courseId,
 
-    const student = students.get(key) ?? { key, name, courses: new Map() }
+    title: row.courseTitle || "دورة تعليمية",
 
-    student.name ||= name
+    status: row.status,
+  })
+}
 
-    const courseKey = row.courseId || row.courseTitle
+/**
+ * The list of students comes from the teacher's students endpoint, which leaves
+ * out rejected enrollments and reports each student's state as enrollmentStatus.
+ * The enrollment rows are only used to name the courses he is in.
+ */
+function normalizeStudents(
+  rows: Record<string, unknown>[],
 
-    if (courseKey) {
-      student.courses.set(courseKey, {
-        id: row.courseId,
+  enrollments: TeacherEnrollmentRow[],
+): EnrolledStudent[] {
+  const byId = new Map<string, Map<string, StudentCourse>>()
 
-        title: row.courseTitle || "دورة تعليمية",
+  const byName = new Map<string, Map<string, StudentCourse>>()
 
-        status: row.status,
-      })
+  for (const row of enrollments) {
+    if (row.studentId) {
+      const courses = byId.get(row.studentId) ?? new Map()
+
+      coursesOf(row, courses)
+
+      byId.set(row.studentId, courses)
     }
 
-    students.set(key, student)
+    if (row.studentName) {
+      const courses = byName.get(row.studentName) ?? new Map()
+
+      coursesOf(row, courses)
+
+      byName.set(row.studentName, courses)
+    }
   }
 
-  return [...students.values()].sort((left, right) =>
-    left.name.localeCompare(right.name, "ar"),
-  )
+  return rows
+    .map((record) => {
+      const key = text(record.id, record.studentId)
+
+      const name = studentName(record) || `طالب #${key || "—"}`
+
+      return {
+        key: key || name,
+
+        name,
+
+        status: normalizeEnrollmentStatus(record.enrollmentStatus),
+
+        courses:
+          byId.get(key) ??
+          byName.get(name) ??
+          new Map<string, StudentCourse>(),
+      }
+    })
+    .sort((left, right) => left.name.localeCompare(right.name, "ar"))
+}
+
+/** The same chip tones the enrollment screens already use. */
+function statusTone(status: string): string {
+  switch (status) {
+    case "completed":
+      return "bg-emerald-100 text-emerald-800"
+
+    case "pending":
+      return "bg-amber-100 text-amber-900"
+
+    default:
+      return "bg-nuwa-soft text-nuwa-deep"
+  }
 }
 
 export default function TeacherStudents() {
@@ -94,7 +174,22 @@ export default function TeacherStudents() {
     null,
   )
 
-  const load = useCallback(() => loadTeacherEnrollments("all"), [])
+  const load = useCallback(async (): Promise<TeacherStudentsPayload> => {
+    const [studentsResult, enrollmentsResult] = await Promise.allSettled([
+      fetchAllPages((paging) => studentsApi.list(paging as PageQuery)),
+
+      loadTeacherEnrollments("all"),
+    ])
+
+    if (studentsResult.status === "rejected") throw studentsResult.reason
+
+    return {
+      students: studentsResult.value,
+
+      enrollments:
+        enrollmentsResult.status === "fulfilled" ? enrollmentsResult.value : [],
+    }
+  }, [])
 
   const { data, error, loading } = useApiQuery(
     load,
@@ -103,7 +198,10 @@ export default function TeacherStudents() {
     "teacher:students",
   )
 
-  const students = useMemo(() => normalizeStudents(data ?? []), [data])
+  const students = useMemo(
+    () => normalizeStudents(data?.students ?? [], data?.enrollments ?? []),
+    [data],
+  )
 
   const normalizedQuery = query.trim().toLocaleLowerCase("ar-EG")
 
@@ -132,7 +230,7 @@ export default function TeacherStudents() {
             </span>
             <h2 className="mt-1 text-xl font-bold text-ink">طلابي</h2>
             <p className="mt-1 text-sm text-ink-muted">
-              الطلاب المعتمدون للالتحاق بدوراتك.
+              طلابك في دوراتك، وحالة كل التحاق.
             </p>
           </div>
           <span className="inline-flex items-center gap-2 rounded-full bg-nuwa-soft px-3 py-1.5 text-xs font-bold text-nuwa-deep">
@@ -193,7 +291,7 @@ export default function TeacherStudents() {
         }
         error={error}
         isEmpty={students.length === 0}
-        emptyMessage="لا يوجد طلاب معتمدون للالتحاق بدوراتك حتى الآن."
+        emptyMessage="لا يوجد طلاب في دوراتك حتى الآن."
         onRetry={() => setReloadKey((key) => key + 1)}
       >
         {students.length > 0 && visibleStudents.length === 0 ? (
@@ -217,10 +315,21 @@ export default function TeacherStudents() {
                   >
                     {student.name}
                   </span>
-                  <span className="mt-1 flex items-center gap-1 text-xs text-ink-muted">
-                    <BookOpen size={13} aria-hidden="true" />
-                    {student.courses.size}{" "}
-                    {student.courses.size === 1 ? "دورة" : "دورات"}
+                  <span className="mt-1 flex flex-wrap items-center gap-1.5">
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${statusTone(
+                        student.status,
+                      )}`}
+                    >
+                      {enrollmentStatusLabel(student.status)}
+                    </span>
+                    {student.courses.size > 0 && (
+                      <span className="flex items-center gap-1 text-xs text-ink-muted">
+                        <BookOpen size={13} aria-hidden="true" />
+                        {student.courses.size}{" "}
+                        {student.courses.size === 1 ? "دورة" : "دورات"}
+                      </span>
+                    )}
                   </span>
                 </span>
               </button>
