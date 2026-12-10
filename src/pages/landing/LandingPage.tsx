@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useEffect, useState } from "react"
 
 import { getPublicCourses, getPublicTeachers } from "../../api/catalog"
 
@@ -40,6 +40,13 @@ async function loadCatalogSummary(): Promise<LandingCatalogSummary> {
 
 export default function LandingPage({ navigate }: { navigate: NavigateFn }) {
   const [reloadKey, setReloadKey] = useState(0)
+
+  // Coming back from a scrolled dashboard would keep that scroll offset, and
+  // the sections above it would never enter view, so their reveal animations
+  // would leave them transparent. Start the landing page at the top.
+  useEffect(() => {
+    if (window.scrollY !== 0) window.scrollTo(0, 0)
+  }, [])
 
   const { data, error, loading } = useApiQuery(loadCatalogSummary, reloadKey)
 

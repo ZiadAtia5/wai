@@ -6,6 +6,11 @@ import { ApiError } from "../../api/client"
 
 import { quizzesApi, teachersApi } from "../../api/endpoints"
 
+import {
+  loadTeacherEnrollments,
+  type TeacherEnrollmentRow,
+} from "../../api/teacherEnrollments"
+
 import ApiQueryState from "../ApiQueryState"
 
 import { getLoadingItemCount, Skeleton } from "../Skeleton"
@@ -20,7 +25,6 @@ import { useApiQuery } from "../../hooks/useApiQuery"
 
 import {
   asRecord,
-  enrollmentRows,
   formatDate,
   getText,
   records,
@@ -39,7 +43,7 @@ async function loadStudentProgress(): Promise<ProgressData> {
   const [coursesResult, enrollmentsResult] = await Promise.allSettled([
     teachersApi.coursesMine({ page: 1, pageSize: LIST_PAGE_SIZE }),
 
-    teachersApi.enrollmentRequests({ page: 1, pageSize: LIST_PAGE_SIZE }),
+    loadTeacherEnrollments("all"),
   ])
 
   if (coursesResult.status === "rejected") throw coursesResult.reason
@@ -66,35 +70,8 @@ async function loadStudentProgress(): Promise<ProgressData> {
 
   const courseRecords = [courseResponse, ...otherPages].flatMap(records)
 
-  const enrollmentResponse =
+  const enrollmentRowsRaw: TeacherEnrollmentRow[] | null =
     enrollmentsResult.status === "fulfilled" ? enrollmentsResult.value : null
-
-  const enrollmentPageCountValue = Number(
-    asRecord(enrollmentResponse).totalPages ??
-      asRecord(asRecord(enrollmentResponse).data).totalPages ??
-      1,
-  )
-
-  const enrollmentPageCount = Math.max(
-    1,
-
-    Number.isFinite(enrollmentPageCountValue)
-      ? Math.ceil(enrollmentPageCountValue)
-      : 1,
-  )
-
-  const enrollmentPages =
-    enrollmentResponse === null
-      ? []
-      : await Promise.all(
-          Array.from({ length: enrollmentPageCount - 1 }, (_, index) =>
-            teachersApi.enrollmentRequests({
-              page: index + 2,
-
-              pageSize: LIST_PAGE_SIZE,
-            }),
-          ),
-        )
 
   const courses: CourseInfo[] = courseRecords.flatMap((course) => {
     const id = getText(course.id, course.courseId)
@@ -130,10 +107,40 @@ async function loadStudentProgress(): Promise<ProgressData> {
 
   const warnings: string[] = []
 
-  const enrollments =
-    enrollmentResponse !== null
-      ? enrollmentRows([enrollmentResponse, ...enrollmentPages], courseById)
+  const enrollments: EnrollmentRow[] =
+    enrollmentRowsRaw !== null
+      ? enrollmentRowsRaw.map((row) => ({
+          studentKey: row.studentId || row.studentName,
+
+          studentName: row.studentName,
+
+          email: "",
+
+          phone: "",
+
+          courseId: row.courseId,
+
+          courseTitle:
+            courseById.get(row.courseId)?.title || row.courseTitle || "دورة",
+
+          status: row.status,
+
+          progressPercent: row.progressPercent,
+
+          completedLessons: null,
+
+          totalLessons: null,
+        }))
       : (warnings.push("تعذر تحميل أسماء الطلاب وطلبات الالتحاق."), [])
+
+  // The attempts endpoint does not always name the student, so the enrollment
+  // rows fill in the name for the same student id.
+  const nameByStudentId = new Map<string, string>()
+
+  for (const row of enrollmentRowsRaw ?? []) {
+    if (row.studentId && row.studentName)
+      nameByStudentId.set(row.studentId, row.studentName)
+  }
 
   const courseDetails = await Promise.allSettled(
     courseRecords.map(async (course) => {
@@ -210,6 +217,16 @@ async function loadStudentProgress(): Promise<ProgressData> {
                 student.email,
               )
 
+              const studentId = getText(
+                student.id,
+
+                student.studentId,
+
+                attempt.studentId,
+
+                attempt.userId,
+              )
+
               const studentName =
                 getText(
                   attempt.studentName,
@@ -227,21 +244,15 @@ async function loadStudentProgress(): Promise<ProgressData> {
                     .join(" "),
 
                   email,
+
+                  nameByStudentId.get(studentId),
                 ) || `طالب ${index + 1}`
 
               const values = scoreValues(attempt)
 
               return {
                 studentKey:
-                  getText(
-                    student.id,
-
-                    student.studentId,
-
-                    attempt.studentId,
-
-                    attempt.userId,
-                  ) ||
+                  studentId ||
                   stableStudentKey(student, email, studentName) ||
                   `${quizId}-${index}`,
 

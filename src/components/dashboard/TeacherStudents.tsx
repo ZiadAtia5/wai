@@ -2,7 +2,12 @@ import { useCallback, useMemo, useState } from "react"
 
 import { BookOpen, Search, UsersRound } from "lucide-react"
 
-import { teachersApi } from "../../api/endpoints"
+import {
+  enrollmentStatusLabel,
+  loadTeacherEnrollments,
+  normalizeEnrollmentStatus,
+  type TeacherEnrollmentRow,
+} from "../../api/teacherEnrollments"
 
 import { useApiQuery } from "../../hooks/useApiQuery"
 
@@ -14,34 +19,20 @@ import StudentDetailDialog from "./StudentDetailDialog"
 
 import { getLoadingItemCount, Skeleton, SkeletonAvatar } from "../Skeleton"
 
-import { fieldLabels, formatValue } from "./StudentDetailsCard"
-import { LIST_PAGE_SIZE } from "../../utils/pagination";
+interface StudentCourse {
+  id: string
 
-type DataRecord = Record<string, unknown>
+  title: string
+
+  status: string
+}
 
 interface EnrolledStudent {
   key: string
 
   name: string
 
-  email: string
-
-  phone: string
-
-  avatarUrl: string
-
-  fields: DataRecord
-
-  courses: Map<string, string>
-}
-
-interface EnrollmentEntry {
-  request: DataRecord
-  course: DataRecord
-}
-
-function record(value: unknown): DataRecord {
-  return typeof value === "object" && value !== null ? value as DataRecord : {}
+  courses: Map<string, StudentCourse>
 }
 
 function text(...values: unknown[]): string {
@@ -53,215 +44,36 @@ function text(...values: unknown[]): string {
   return value === undefined ? "" : String(value).trim()
 }
 
-function pageCount(value: unknown): number {
-  const root = record(value)
-
-  const nested = record(root.data)
-
-  const count = Number(root.totalPages ?? nested.totalPages ?? 1)
-
-  return Number.isFinite(count) ? Math.max(1, Math.ceil(count)) : 1
+/** Only an enrollment the teacher accepted (or the student finished) is a student. */
+function isEnrolled(status: string): boolean {
+  return ["approved", "completed"].includes(normalizeEnrollmentStatus(status))
 }
 
-async function loadAllEnrollmentRequests(): Promise<unknown[]> {
-  const firstPage = await teachersApi.enrollmentRequests({
-    page: 1,
-
-    pageSize: LIST_PAGE_SIZE,
-  })
-
-  const pages = await Promise.all(
-    Array.from({ length: pageCount(firstPage) - 1 }, (_, index) =>
-      teachersApi.enrollmentRequests({ page: index + 2, pageSize: LIST_PAGE_SIZE }),
-    ),
-  )
-
-  return [firstPage, ...pages]
-}
-
-function approved(value: DataRecord): boolean {
-  const status = String(
-    value.status ?? value.enrollmentStatus ?? value.state ?? "",
-  )
-
-    .trim()
-
-    .toLowerCase()
-
-  return (
-    value.isApproved === true ||
-    [
-      "approved",
-      "accepted",
-      "active",
-      "enrolled",
-      "completed",
-      "1",
-      "3",
-    ].includes(status)
-  )
-}
-
-function collectEnrollments(
-  value: unknown,
-
-  output: EnrollmentEntry[] = [],
-
-  course: DataRecord = {},
-
-  depth = 0,
-) {
-  if (depth > 8) return output
-
-  if (Array.isArray(value)) {
-    value.forEach((item) => collectEnrollments(item, output, course, depth + 1))
-
-    return output
-  }
-
-  const current = record(value)
-
-  const ownCourse = record(current.course)
-
-  const courseContext = {
-    ...course,
-
-    ...ownCourse,
-
-    ...(current.title || current.courseTitle ? current : {}),
-  }
-
-  const nestedRequests =
-    current.requests ?? current.enrollmentRequests ?? current.enrollments
-
-  if (Array.isArray(nestedRequests)) {
-    collectEnrollments(nestedRequests, output, courseContext, depth + 1)
-  }
-
-  const student = record(current.student ?? current.studentProfile)
-
-  const hasStudent =
-    Object.keys(student).length > 0 ||
-    current.studentId !== undefined ||
-    current.studentName !== undefined
-
-  if (hasStudent) output.push({ request: current, course: courseContext })
-
-  if (!hasStudent && !Array.isArray(nestedRequests)) {
-    for (const key of ["items", "results", "data", "requests", "courses"]) {
-      if (current[key] !== undefined)
-        collectEnrollments(current[key], output, courseContext, depth + 1)
-    }
-  }
-
-  return output
-}
-
-function studentFields(
-  student: DataRecord,
-  enrollment: DataRecord,
-): DataRecord {
-  const merged = { ...student, ...enrollment }
-
-  for (const key of Object.keys(merged)) {
-    if (/password|token|secret/i.test(key)) delete merged[key]
-    else if (["student", "studentProfile", "course", "teacher"].includes(key))
-      delete merged[key]
-  }
-
-  return merged
-}
-
-function normalizeStudents(value: unknown): EnrolledStudent[] {
+function normalizeStudents(rows: TeacherEnrollmentRow[]): EnrolledStudent[] {
   const students = new Map<string, EnrolledStudent>()
 
-  for (const { request, course } of collectEnrollments(value)) {
-    if (!approved(request)) continue
+  for (const row of rows) {
+    if (!isEnrolled(row.status)) continue
 
-    const profile = record(request.student ?? request.studentProfile)
+    const name = text(row.studentName) || `طالب #${row.studentId || row.id}`
 
-    const id = text(
-      profile.id,
-      profile.studentId,
-      request.studentId,
-      request.userId,
-    )
+    const key = row.studentId || name
 
-    const email = text(request.studentEmail, request.email, profile.email)
+    const student = students.get(key) ?? { key, name, courses: new Map() }
 
-    const name =
-      text(
-        request.studentName,
+    student.name ||= name
 
-        request.fullName,
+    const courseKey = row.courseId || row.courseTitle
 
-        profile.fullName,
+    if (courseKey) {
+      student.courses.set(courseKey, {
+        id: row.courseId,
 
-        profile.displayName,
+        title: row.courseTitle || "دورة تعليمية",
 
-        profile.name,
-
-        [profile.firstName, profile.lastName].filter(Boolean).join(" "),
-
-        email,
-      ) || "طالب بدون اسم"
-
-    const key = id || email.toLowerCase() || name
-
-    const student = students.get(key) ?? {
-      key,
-
-      name,
-
-      email,
-
-      phone: "",
-
-      avatarUrl: "",
-
-      fields: {},
-
-      courses: new Map<string, string>(),
+        status: row.status,
+      })
     }
-
-    student.email ||= email
-
-    student.phone ||= text(
-      request.studentPhone,
-
-      request.phoneNumber,
-
-      request.phone,
-
-      profile.phoneNumber,
-    )
-
-    student.avatarUrl ||= text(
-      request.avatarUrl,
-
-      request.profileImageUrl,
-
-      profile.avatarUrl,
-
-      profile.profileImageUrl,
-    )
-
-    Object.assign(student.fields, studentFields(profile, request))
-
-    const courseId = text(request.courseId, course.id, course.courseId)
-
-    const courseName = text(
-      request.courseTitle,
-
-      course.title,
-
-      course.name,
-
-      course.courseTitle,
-    )
-
-    if (courseId || courseName)
-      student.courses.set(courseId || courseName, courseName || "دورة تعليمية")
 
     students.set(key, student)
   }
@@ -269,24 +81,6 @@ function normalizeStudents(value: unknown): EnrolledStudent[] {
   return [...students.values()].sort((left, right) =>
     left.name.localeCompare(right.name, "ar"),
   )
-}
-
-function displayField(value: unknown): string {
-  if (Array.isArray(value))
-    return value
-      .map((item) => text(item))
-      .filter(Boolean)
-      .join("، ")
-
-  if (typeof value === "object" && value !== null) {
-    const nested = record(value)
-
-    return (
-      text(nested.arabicName, nested.name, nested.title, nested.value) || "—"
-    )
-  }
-
-  return String(value)
 }
 
 export default function TeacherStudents() {
@@ -298,7 +92,7 @@ export default function TeacherStudents() {
     null,
   )
 
-  const load = useCallback(loadAllEnrollmentRequests, [])
+  const load = useCallback(() => loadTeacherEnrollments("all"), [])
 
   const { data, error, loading } = useApiQuery(
     load,
@@ -307,19 +101,16 @@ export default function TeacherStudents() {
     "teacher:students",
   )
 
-  const students = useMemo(() => normalizeStudents(data), [data])
+  const students = useMemo(() => normalizeStudents(data ?? []), [data])
 
   const normalizedQuery = query.trim().toLocaleLowerCase("ar-EG")
 
   const visibleStudents = useMemo(
     () =>
       students.filter((student) =>
-        [student.name, student.email, student.phone]
-
+        [student.name, ...[...student.courses.values()].map((c) => c.title)]
           .join(" ")
-
           .toLocaleLowerCase("ar-EG")
-
           .includes(normalizedQuery),
       ),
 
@@ -347,7 +138,14 @@ export default function TeacherStudents() {
             {loading ? (
               <Skeleton className="h-3 w-12 bg-emerald-900/10" />
             ) : (
-              <>{students.length} طالب</>
+              <>
+                {students.length}{" "}
+                {students.length === 2
+                  ? "طالبان"
+                  : students.length === 0 || students.length === 1
+                    ? "طالب"
+                    : "طلاب"}
+              </>
             )}
           </span>
         </div>
@@ -362,7 +160,7 @@ export default function TeacherStudents() {
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="ابحث باسم الطالب أو بريده أو هاتفه"
+            placeholder="ابحث باسم الطالب أو الدورة"
             className="search-focus-input min-w-0 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-ink-muted"
           />
         </label>
@@ -416,18 +214,15 @@ export default function TeacherStudents() {
                 onClick={() => setSelectedStudentKey(student.key)}
                 className="flex min-h-[76px] min-w-0 items-center gap-3 rounded-2xl border border-stroke bg-white p-3 text-start shadow-nuwa transition hover:-translate-y-0.5 hover:border-nuwa-bright hover:shadow-nuwa-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nuwa-bright"
               >
-                <PersonAvatar
-                  name={student.name}
-                  imageUrl={student.avatarUrl}
-                  size="sm"
-                />
+                <PersonAvatar name={student.name} size="sm" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm font-bold text-ink">
                     {student.name}
                   </span>
                   <span className="mt-1 flex items-center gap-1 text-xs text-ink-muted">
                     <BookOpen size={13} aria-hidden="true" />
-                    {student.courses.size} دورة
+                    {student.courses.size}{" "}
+                    {student.courses.size === 1 ? "دورة" : "دورات"}
                   </span>
                 </span>
               </button>
@@ -439,57 +234,39 @@ export default function TeacherStudents() {
       {selectedStudent && (
         <StudentDetailDialog
           title={selectedStudent.name}
-          description="بيانات الطالب ودوراته المسجل بها"
+          description="الدورات المسجل بها وحالة كل التحاق"
           onClose={() => setSelectedStudentKey(null)}
         >
-          {(selectedStudent.email || selectedStudent.phone) && (
-            <div className="mb-5 flex flex-wrap gap-x-5 gap-y-2 rounded-2xl bg-nuwa-ice p-4 text-sm text-ink-muted">
-              {selectedStudent.email && <span>{selectedStudent.email}</span>}
-              {selectedStudent.phone && <span>{selectedStudent.phone}</span>}
-            </div>
-          )}
           <h3 className="mb-3 text-sm font-bold text-ink">
             الدورات المسجل بها
           </h3>
           {selectedStudent.courses.size > 0 ? (
-            <div className="mb-6 flex flex-wrap gap-2">
+            <ul className="mb-6 space-y-2">
               {[...selectedStudent.courses.values()].map((course) => (
-                <span
-                  key={course}
-                  className="rounded-full bg-nuwa-soft px-3 py-1.5 text-xs font-semibold text-nuwa-deep"
+                <li
+                  key={course.id || course.title}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-nuwa-ice px-3 py-2"
                 >
-                  {course}
-                </span>
+                  <span className="min-w-0 truncate text-sm font-semibold text-ink">
+                    {course.title}
+                  </span>
+                  <span
+                    className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
+                      normalizeEnrollmentStatus(course.status) === "completed"
+                        ? "bg-emerald-100 text-emerald-800"
+                        : "bg-nuwa-soft text-nuwa-deep"
+                    }`}
+                  >
+                    {enrollmentStatusLabel(course.status)}
+                  </span>
+                </li>
               ))}
-            </div>
+            </ul>
           ) : (
             <p className="mb-6 text-sm text-ink-muted">
               لا تتوفر أسماء الدورات في بيانات التسجيل.
             </p>
           )}
-          <h3 className="mb-3 text-sm font-bold text-ink">بيانات الطالب</h3>
-          <dl className="grid gap-2 sm:grid-cols-2">
-            {Object.entries(selectedStudent.fields)
-
-              .filter(
-                ([key, value]) =>
-                  !/password|token|secret|^course$|^teacher$/i.test(key) &&
-                  value !== null &&
-                  value !== undefined &&
-                  value !== "",
-              )
-
-              .map(([key, value]) => (
-                <div key={key} className="min-w-0 rounded-xl bg-canvas/70 p-3">
-                  <dt className="text-xs font-semibold text-ink-muted">
-                    {fieldLabels[key] ?? key}
-                  </dt>
-                  <dd className="mt-1 break-words text-sm text-ink">
-                    {formatValue(key, displayField(value))}
-                  </dd>
-                </div>
-              ))}
-          </dl>
         </StudentDetailDialog>
       )}
     </section>
