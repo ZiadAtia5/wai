@@ -14,6 +14,7 @@ import {
 import { adminApi, enrollmentsApi, type PageQuery } from "../../api/endpoints"
 
 import PersonAvatar from "../PersonAvatar"
+import { LIST_PAGE_SIZE } from "../../utils/pagination"
 
 interface AdminSubscriptionsProps {
   data: unknown
@@ -109,7 +110,7 @@ async function loadAllPages(
 
   keys: string[],
 ): Promise<RecordValue[]> {
-  const pageSize = 100
+  const pageSize = LIST_PAGE_SIZE
 
   const firstPage = await load({ ...query, page: 1, pageSize })
 

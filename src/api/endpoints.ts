@@ -84,6 +84,9 @@ export const authApi = {
     postWithoutAuth<unknown>("/auth/register/student", body),
 
   login: (body: ApiObject) => postWithoutAuth<unknown>("/auth/login", body),
+
+  changePassword: (body: ApiObject) =>
+    post<void>("/auth/change-password", body),
 }
 
 export const adminApi = {
@@ -121,6 +124,11 @@ export const adminApi = {
 
   student: (id: string | number) =>
     get<unknown>(`/admin/students/${idPath(id)}`),
+
+  subjects: () => get<unknown>("/admin/subjects"),
+
+  approveSubject: (id: string | number) =>
+    put<unknown>(`/admin/subjects/${idPath(id)}/approve`),
 
   createSubject: (body: ApiObject) => post<unknown>("/admin/subjects", body),
 
@@ -218,8 +226,10 @@ export const teachersApi = {
   updateCourse: (courseId: string | number, body: ApiObject) =>
     put<unknown>(`/teachers/me/courses/${idPath(courseId)}`, body),
 
-  deleteCourse: (courseId: string | number) =>
-    del<void>(`/teachers/me/courses/${idPath(courseId)}`),
+  deleteCourse: (courseId: string | number, force = false) =>
+    del<void>(
+      `/teachers/me/courses/${idPath(courseId)}${force ? "?force=true" : ""}`,
+    ),
 
   publishCourse: (courseId: string | number) =>
     put<unknown>(`/teachers/me/courses/${idPath(courseId)}/publish`),
@@ -465,6 +475,8 @@ export const notificationsApi = {
   markAllRead: () => put<void>("/notifications/read-all"),
 
   remove: (id: string | number) => del<void>(`/notifications/${idPath(id)}`),
+
+  removeRead: () => del<void>("/notifications/read"),
 
   removeAll: () => del<void>("/notifications/all"),
 }

@@ -1,39 +1,10 @@
 import toast from "react-hot-toast"
 
-const errorTranslations: Array<[RegExp, string]> = [
-  [/email.*(already|exist|taken)/i, "هذا البريد الإلكتروني مسجل بالفعل."],
-
-  [
-    /(invalid|incorrect|wrong).*(email|password|credential)|unauthorized/i,
-
-    "البريد الإلكتروني أو كلمة المرور غير صحيحة.",
-  ],
-
-  [/password.*(match|same)/i, "كلمتا المرور غير متطابقتين."],
-
-  [
-    /network|fetch|connect|timeout|abort/i,
-
-    "تعذر الاتصال بالخادم. تحقق من الإنترنت وحاول مرة أخرى.",
-  ],
-
-  [
-    /required|validation|invalid.*(input|request|data)/i,
-
-    "راجع البيانات المدخلة وحاول مرة أخرى.",
-  ],
-
-  [/forbidden|access denied/i, "ليس لديك صلاحية لتنفيذ هذا الإجراء."],
-
-  [/not found/i, "البيانات المطلوبة غير موجودة."],
-
-  [
-    /server error|internal server|500/i,
-
-    "حدث خطأ في الخادم. حاول مرة أخرى لاحقاً.",
-  ],
-]
-
+/**
+ * The API explains every 400/409 in its own `message` field, and that reason is
+ * the only thing that tells people what to fix. Surface it as-is and keep the
+ * generic sentence for the case where the response carried no message at all.
+ */
 export function arabicErrorMessage(
   error: unknown,
 
@@ -46,14 +17,7 @@ export function arabicErrorMessage(
         ? error.message.trim()
         : ""
 
-  if (!message) return fallback
-
-  if (/[؀-ۿ]/.test(message)) return message
-
-  return (
-    errorTranslations.find(([pattern]) => pattern.test(message))?.[1] ??
-    fallback
-  )
+  return message || fallback
 }
 
 export function notifySuccess(message: string) {

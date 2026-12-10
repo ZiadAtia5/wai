@@ -28,6 +28,8 @@ import {
   type PagedResult,
 } from "../api/catalog";
 
+import { academicYearLabel } from "../hooks/useAcademicYears";
+
 import ApiQueryState from "../components/ApiQueryState";
 
 import { useConfirmation } from "../components/ConfirmationProvider";
@@ -1580,7 +1582,10 @@ export default function PublicCatalogPage({
                   <div className="flex flex-wrap gap-2">
                     {detail.academicYear != null && (
                       <span className="rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-900">
-                        {String(detail.academicYear)}
+                        {academicYearLabel(
+                          detail.academicYear,
+                          academicYears,
+                        )}
                       </span>
                     )}
                     {detail.subjectName != null && (

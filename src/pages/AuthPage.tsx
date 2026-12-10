@@ -243,8 +243,6 @@ export default function AuthPage({ mode, navigate }: AuthPageProps) {
 
         parentPhoneNumber: String(values.parentPhoneNumber ?? "").trim(),
 
-        studentNumber: String(values.studentNumber ?? "").trim(),
-
         academicYear: Number(values.academicYear),
       }
     }
@@ -509,11 +507,6 @@ export default function AuthPage({ mode, navigate }: AuthPageProps) {
                           label="الاسم الثالث"
                           name="thirdName"
                           placeholder="محمود"
-                        />
-                        <TextField
-                          label="رقم الطالب"
-                          name="studentNumber"
-                          placeholder="مثال: STU-2026-001"
                         />
                       </div>
                     </FieldGroup>
