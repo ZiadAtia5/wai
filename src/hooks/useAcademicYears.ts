@@ -79,6 +79,21 @@ export function academicYearLabel(
 
     if (match?.arabicName) return match.arabicName
 
+    // The list can be unavailable (a slow or failing academic-years call);
+    // the platform's years are numbered, so fall back to their Arabic names
+    // instead of printing a bare digit.
+    const ordinalNames = [
+      "السنة الأولى",
+      "السنة الثانية",
+      "السنة الثالثة",
+      "السنة الرابعة",
+      "السنة الخامسة",
+      "السنة السادسة",
+    ]
+
+    if (numeric >= 1 && numeric <= ordinalNames.length)
+      return ordinalNames[numeric - 1]
+
     return String(value)
   }
 

@@ -79,7 +79,12 @@ export function arabicPlural(
 
 /** "8 طلاب" — the number with its correctly inflected noun. */
 export function countLabel(count: unknown, forms: ArabicPluralForms): string {
-  return `${formatCount(count)} ${arabicPlural(count, forms)}`
+  const total = Math.abs(Math.trunc(Number(count) || 0))
+
+  // Arabic drops the number for a pair: "وحدتان", not "2 وحدتان".
+  if (total % 100 === 2) return forms.two
+
+  return `${formatCount(total)} ${arabicPlural(total, forms)}`
 }
 
 export const nounForms = {
