@@ -1338,6 +1338,48 @@ export default function RoleForms({
     [busy, onFeedback, onSaved],
   )
 
+  /**
+   * Publishing is one click and is easy to undo. Taking a course off the public
+   * catalog is not what a stray click should do, so it asks first and spells out
+   * that the course leaves the catalog.
+   */
+  async function setCoursePublication(
+    id: string,
+    isPublished: boolean,
+    title: string,
+  ) {
+    if (!id || busy) return
+
+    if (isPublished) {
+      const confirmed = await confirm({
+        title: "حفظ الدورة كمسودة؟",
+
+        message: `ستختفي «${title}» من كتالوج الدورات المنشورة، ولن يراها الطلاب أو يستطيعوا التسجيل فيها حتى تعيد نشرها. يبقى محتوى الدورة وتقدم الطلاب كما هو.`,
+
+        variant: "warning",
+
+        confirmText: "حفظ كمسودة",
+      })
+
+      if (!confirmed) return
+    }
+
+    const saved = await mutate(
+      () =>
+        isPublished
+          ? teachersApi.unpublishCourse(id)
+          : teachersApi.publishCourse(id),
+
+      isPublished
+        ? "تم حفظ الدورة كمسودة وإخفائها عن العامة."
+        : "تم نشر الدورة وأصبحت متاحة للعامة.",
+    )
+
+    if (!saved) return
+
+    setPublishedOverrides((current) => ({ ...current, [id]: !isPublished }))
+  }
+
   async function createTeacher(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
@@ -2876,24 +2918,11 @@ export default function RoleForms({
                         type="button"
                         disabled={busy || !id}
                         onClick={() =>
-                          void mutate(
-                            () =>
-                              isPublished
-                                ? teachersApi.unpublishCourse(id)
-                                : teachersApi.publishCourse(id),
-
-                            isPublished
-                              ? "تم حفظ الدورة كمسودة وإخفاؤها عن العامة."
-                              : "تم نشر الدورة وأصبحت متاحة للعامة.",
-                          ).then((saved) => {
-                            if (!saved) return
-
-                            setPublishedOverrides((current) => ({
-                              ...current,
-
-                              [id]: !isPublished,
-                            }))
-                          })
+                          void setCoursePublication(
+                            id,
+                            isPublished,
+                            String(course.title ?? `دورة ${id}`),
+                          )
                         }
                         className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-50 ${
                           isPublished

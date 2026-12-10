@@ -48,7 +48,7 @@ import { formatEgp } from "../utils/currency"
 
 import { academicYearLabel, useAcademicYears } from "../hooks/useAcademicYears"
 
-import { countLabel, nounForms } from "../utils/format"
+import { countLabel, nounForms, subjectLabel } from "../utils/format"
 
 import FallbackImage from "../components/FallbackImage"
 
@@ -1080,7 +1080,7 @@ export default function CourseDetailsPage({
     record(course?.subject).title ??
     course?.subject
 
-  const subject = typeof subjectSource === "string" ? subjectSource.trim() : ""
+  const subject = subjectLabel(subjectSource)
 
   const teacher = String(
     course?.teacherName ??

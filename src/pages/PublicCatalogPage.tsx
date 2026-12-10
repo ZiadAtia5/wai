@@ -32,7 +32,7 @@ import { academicYearLabel } from "../hooks/useAcademicYears";
 
 import FallbackImage from "../components/FallbackImage";
 
-import { countLabel, nounForms } from "../utils/format";
+import { countLabel, nounForms, subjectLabel } from "../utils/format";
 
 import ApiQueryState from "../components/ApiQueryState";
 
@@ -1944,7 +1944,7 @@ export default function PublicCatalogPage({
 
                       const subjectName =
                         record.subjectName != null
-                          ? String(record.subjectName)
+                          ? subjectLabel(record.subjectName) || null
                           : null;
 
                       const year =
