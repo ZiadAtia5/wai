@@ -35,6 +35,8 @@ import CourseCard from "../CourseCard"
 
 import { useCourseDetails } from "../../hooks/useCourseDetails"
 
+import { countLabel, nounForms } from "../../utils/format"
+
 import CoursePagination from "../CoursePagination"
 
 import TeacherStudentProgress from "./TeacherStudentProgress"
@@ -2462,14 +2464,10 @@ export default function RoleForms({
                         {teacherDetails.academicYears
 
                           .map((year) =>
-                            typeof year === "object" && year !== null
-                              ? String(
-                                  (year as RecordValue).arabicName ??
-                                    (year as RecordValue).name ??
-                                    (year as RecordValue).value ??
-                                    "",
-                                )
-                              : String(year),
+                            academicYearLabel(
+                              year,
+                              years.length ? years : academicYearsList,
+                            ),
                           )
 
                           .filter(Boolean)
@@ -2478,10 +2476,11 @@ export default function RoleForms({
                       </p>
                     )}
                   <span className="mt-3 inline-flex rounded-full bg-nuwa-soft px-3 py-1 text-xs font-semibold text-nuwa-deep">
+                    التخصص:{" "}
                     {String(
                       teacher.subjectName ??
                         teacher.specialization ??
-                        "التخصص غير محدد",
+                        "غير محدد",
                     )}
                   </span>
                   <div className="mt-4 flex flex-wrap gap-2 border-t border-stroke pt-3">
@@ -2756,7 +2755,7 @@ export default function RoleForms({
             </p>
           </div>
           <span className="rounded-full border border-stroke bg-white px-3 py-1.5 text-xs font-semibold text-ink-muted">
-            {teacherCourses.length} دورة
+            {countLabel(teacherCourses.length, nounForms.course)}
           </span>
         </div>
 

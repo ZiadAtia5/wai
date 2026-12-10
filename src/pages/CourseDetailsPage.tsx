@@ -5,7 +5,6 @@ import {
   BookOpen,
   CheckCircle2,
   ChevronDown,
-  CircleDollarSign,
   GraduationCap,
   FileText,
   LockKeyhole,
@@ -46,6 +45,12 @@ import {
 import type { NavigateFn } from "../types"
 
 import { formatEgp } from "../utils/currency"
+
+import { academicYearLabel, useAcademicYears } from "../hooks/useAcademicYears"
+
+import { countLabel, nounForms } from "../utils/format"
+
+import FallbackImage from "../components/FallbackImage"
 
 import {
   forgetPendingEnrollment,
@@ -700,6 +705,8 @@ export default function CourseDetailsPage({
 
   const [contactOpen, setContactOpen] = useState(false)
 
+  const academicYears = useAcademicYears()
+
   const [lessonProgress, setLessonProgress] = useState(
     () => new Map<string, RecordValue>(),
   )
@@ -958,6 +965,28 @@ export default function CourseDetailsPage({
     }
   }, [courseId])
 
+  // A guest who signed in from the enroll button comes back with ?enroll=1,
+  // so the enrollment dialog opens by itself and the intent is not lost.
+  useEffect(() => {
+    if (access !== "not-enrolled") return
+
+    const params = new URLSearchParams(window.location.search)
+
+    if (params.get("enroll") !== "1") return
+
+    setContactOpen(true)
+
+    params.delete("enroll")
+
+    const query = params.toString()
+
+    window.history.replaceState(
+      window.history.state,
+      "",
+      `${window.location.pathname}${query ? `?${query}` : ""}`,
+    )
+  }, [access])
+
   async function completeLesson(id: string, lastPosition = 0) {
     if (!id || savingLessonId) return
 
@@ -1041,13 +1070,24 @@ export default function CourseDetailsPage({
 
   const cover = coverSource ? resolveApiImageUrl(coverSource, 1600) : ""
 
-  const subject = String(course?.subjectName ?? course?.subject ?? "")
+  const subjectSource =
+    course?.subjectName ??
+    record(course?.subject).name ??
+    record(course?.subject).title ??
+    course?.subject
+
+  const subject = typeof subjectSource === "string" ? subjectSource.trim() : ""
 
   const teacher = String(
     course?.teacherName ??
       record(course?.teacher).fullName ??
       record(course?.teacher).name ??
       "",
+  ).trim()
+
+  const yearLabel = academicYearLabel(
+    course?.academicYear ?? course?.academicYearId ?? course?.year,
+    academicYears,
   )
 
   return (
@@ -1079,17 +1119,15 @@ export default function CourseDetailsPage({
         ) : course ? (
           <>
             <section className="relative isolate flex min-h-[300px] items-end overflow-hidden rounded-[2rem] bg-gradient-to-br from-emerald-950 via-emerald-800 to-teal-700 p-6 text-white shadow-xl shadow-emerald-950/10 sm:min-h-[370px] sm:p-10">
-              {cover && (
-                <img
-                  src={cover}
-                  alt=""
-                  className="absolute inset-0 -z-20 size-full object-cover opacity-70"
-                  fetchPriority="high"
-                  decoding="async"
-                  width={1600}
-                  height={900}
-                />
-              )}
+              <FallbackImage
+                src={cover}
+                className="absolute inset-0 -z-20 size-full object-cover opacity-70"
+                fetchPriority="high"
+                loading="eager"
+                width={1600}
+                height={900}
+                fallback={null}
+              />
               <div className="absolute inset-0 -z-10 bg-gradient-to-l from-emerald-950/55 via-emerald-950/25 to-emerald-950/5" />
               <div className="pointer-events-none absolute -left-16 -top-20 -z-10 size-80 rounded-full border border-white/15" />
               <div className="pointer-events-none absolute -left-2 -top-6 -z-10 size-52 rounded-full border border-white/15" />
@@ -1108,24 +1146,24 @@ export default function CourseDetailsPage({
                 <div className="mt-6 flex flex-wrap gap-2 text-xs font-semibold">
                   {subject && (
                     <span className="rounded-full bg-white/10 px-3 py-1.5">
-                      {subject}
+                      المادة: {subject}
                     </span>
                   )}
-                  {course.academicYear != null && (
+                  {yearLabel && (
                     <span className="rounded-full bg-white/10 px-3 py-1.5">
-                      {String(course.academicYear)}
+                      الصف الدراسي: {yearLabel}
                     </span>
                   )}
                   {teacher && (
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5">
                       <UserRound size={13} />
-                      {teacher}
+                      المعلم: {teacher}
                     </span>
                   )}
                 </div>
               </div>
               <span className="absolute left-5 top-5 inline-flex items-center gap-2 rounded-full border border-white/15 bg-black/15 px-3 py-2 text-sm font-bold backdrop-blur sm:left-8 sm:top-8">
-                <CircleDollarSign size={17} /> {formatEgp(course.price)}
+                {formatEgp(course.price)}
               </span>
             </section>
 
@@ -1141,7 +1179,8 @@ export default function CourseDetailsPage({
                     </h2>
                   </div>
                   <span className="rounded-full bg-nuwa-soft px-3 py-1.5 text-xs font-semibold text-nuwa-deep">
-                    {modules.length} وحدات · {lessonCount} دروس
+                    {countLabel(modules.length, nounForms.module)} ·{" "}
+                    {countLabel(lessonCount, nounForms.lesson)}
                   </span>
                 </div>
 
@@ -1746,7 +1785,9 @@ export default function CourseDetailsPage({
                     disabled={access === "approved"}
                     onClick={() =>
                       access === "guest"
-                        ? navigate("login")
+                        ? navigate("login", {
+                            returnTo: `${window.location.pathname}?enroll=1`,
+                          })
                         : setContactOpen(true)
                     }
                     className={`flex min-h-12 w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-bold text-white shadow-lg transition hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60 ${

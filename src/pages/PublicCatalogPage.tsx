@@ -30,6 +30,10 @@ import {
 
 import { academicYearLabel } from "../hooks/useAcademicYears";
 
+import FallbackImage from "../components/FallbackImage";
+
+import { countLabel, nounForms } from "../utils/format";
+
 import ApiQueryState from "../components/ApiQueryState";
 
 import { useConfirmation } from "../components/ConfirmationProvider";
@@ -1504,7 +1508,7 @@ export default function PublicCatalogPage({
                     detail.imageUrl ??
                     "",
                 ) && (
-                  <img
+                  <FallbackImage
                     src={resolveApiImageUrl(
                       String(
                         detail.coverImageUrl ??
@@ -1513,13 +1517,12 @@ export default function PublicCatalogPage({
                       ),
                       1200,
                     )}
-                    alt=""
                     className="absolute inset-0 size-full object-cover opacity-30"
                     loading="eager"
                     fetchPriority="high"
-                    decoding="async"
                     width={1200}
                     height={560}
+                    fallback={null}
                   />
                 )}
                 <div className="absolute inset-0 bg-gradient-to-t from-emerald-950/80 to-transparent" />
@@ -1762,14 +1765,12 @@ export default function PublicCatalogPage({
                           >
                             <div className="relative flex h-36 items-end overflow-hidden bg-gradient-to-br from-emerald-950 via-emerald-800 to-teal-700 p-4">
                               {coverImageUrl ? (
-                                <img
+                                <FallbackImage
                                   src={coverImageUrl}
-                                  alt=""
-                                  loading="lazy"
-                                  decoding="async"
                                   width={640}
                                   height={360}
                                   className="absolute inset-0 size-full object-cover transition duration-500 group-hover:scale-105"
+                                  fallback={null}
                                 />
                               ) : (
                                 <>
@@ -1781,7 +1782,10 @@ export default function PublicCatalogPage({
                                 </>
                               )}
                               <span className="relative rounded-full border border-white/20 bg-black/20 px-3 py-1 text-xs font-semibold text-white backdrop-blur">
-                                {String(record.academicYear ?? "دورة تعليمية")}
+                                {academicYearLabel(
+                                  record.academicYear,
+                                  academicYears,
+                                ) ?? "دورة تعليمية"}
                               </span>
                             </div>
                             <div className="p-4">
@@ -1945,7 +1949,10 @@ export default function PublicCatalogPage({
 
                       const year =
                         record.academicYear != null
-                          ? String(record.academicYear)
+                          ? academicYearLabel(
+                              record.academicYear,
+                              academicYears,
+                            )
                           : null;
 
                       const price = record.price;
@@ -2059,14 +2066,12 @@ export default function PublicCatalogPage({
                               <div className="relative h-52 w-full overflow-hidden bg-gradient-to-br from-[#072d1c] via-[#0e5233] to-[#187d4d]">
                                 {/* الصورة أو الشكل الاحتياطي */}
                                 {cover ? (
-                                  <img
+                                  <FallbackImage
                                     src={resolveApiImageUrl(cover, 640)}
-                                    alt=""
-                                    loading="lazy"
-                                    decoding="async"
                                     width={640}
                                     height={360}
                                     className="absolute inset-0 size-full object-cover transition-transform duration-700 ease-out group-hover:scale-110"
+                                    fallback={null}
                                   />
                                 ) : (
                                   <div className="absolute inset-0 flex items-center justify-center">
@@ -2089,7 +2094,7 @@ export default function PublicCatalogPage({
                                   {subjectName ? (
                                     <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-emerald-950/60 px-3 py-1 text-[11px] font-bold text-emerald-200 shadow-sm backdrop-blur-md">
                                       <span className="size-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                                      {subjectName}
+                                      المادة: {subjectName}
                                     </span>
                                   ) : (
                                     <span />
@@ -2097,7 +2102,7 @@ export default function PublicCatalogPage({
 
                                   {year && (
                                     <span className="inline-flex items-center rounded-full border border-white/15 bg-black/40 px-3 py-1 text-[11px] font-semibold text-white/90 shadow-sm backdrop-blur-md">
-                                      {year}
+                                      السنة الدراسية: {year}
                                     </span>
                                   )}
                                 </div>
@@ -2171,14 +2176,19 @@ export default function PublicCatalogPage({
                               {/* الصورة تملأ الكارت */}
                               <div className="absolute inset-0 bg-gradient-to-br from-emerald-950 via-emerald-800 to-teal-700">
                                 {teacherImage ? (
-                                  <img
+                                  <FallbackImage
                                     src={resolveApiImageUrl(teacherImage, 800)}
                                     alt={personNameOf(record)}
-                                    loading="lazy"
-                                    decoding="async"
                                     width={800}
                                     height={1000}
                                     className="size-full object-cover transition duration-700 group-hover:scale-105"
+                                    fallback={
+                                      <div className="grid size-full place-items-center pb-24">
+                                        <span className="grid size-28 place-items-center rounded-full border border-white/20 bg-white/10 text-5xl font-bold text-white/90">
+                                          {personNameOf(record).charAt(0)}
+                                        </span>
+                                      </div>
+                                    }
                                   />
                                 ) : (
                                   <div className="grid size-full place-items-center pb-24">
@@ -2219,7 +2229,10 @@ export default function PublicCatalogPage({
 
                               {record.courseCount !== undefined && (
                                 <span className="absolute right-4 top-14 z-10 rounded-full border border-white/25 bg-black/35 px-3 py-1.5 text-xs font-semibold text-white backdrop-blur">
-                                  {displayValue(record.courseCount)} دورة
+                                  {countLabel(
+                                    record.courseCount,
+                                    nounForms.course,
+                                  )}
                                 </span>
                               )}
 
@@ -2493,15 +2506,11 @@ export default function PublicCatalogPage({
               transition={{ duration: 0.2, ease: [0.2, 0.8, 0.2, 1] }}
             >
               <div className="relative min-h-44 shrink-0 overflow-hidden bg-gradient-to-l from-nuwa-deep via-nuwa-base to-[#24865b] px-5 pb-5 pt-5 text-white sm:min-h-48 sm:px-7 sm:pb-7 sm:pt-6 md:min-h-0 md:w-[42%] md:px-8 md:py-8">
-                {contactCourseCoverUrl && (
-                  <img
-                    src={contactCourseCoverUrl}
-                    alt=""
-                    loading="lazy"
-                    decoding="async"
-                    className="absolute inset-0 size-full object-cover"
-                  />
-                )}
+                <FallbackImage
+                  src={contactCourseCoverUrl}
+                  className="absolute inset-0 size-full object-cover"
+                  fallback={null}
+                />
                 <div className="absolute inset-0 bg-gradient-to-t from-emerald-950/90 via-emerald-950/45 to-emerald-950/20" />
                 <span
                   aria-hidden="true"

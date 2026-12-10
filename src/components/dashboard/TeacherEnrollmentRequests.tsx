@@ -16,6 +16,8 @@ import PersonAvatar from "../PersonAvatar";
 import { Skeleton, SkeletonAvatar, SkeletonText } from "../Skeleton";
 import { useConfirmation } from "../ConfirmationProvider";
 
+import { countLabel, formatCount, formatDate, nounForms } from "../../utils/format";
+
 type RequestStatus = "pending" | "approved" | "rejected";
 
 type FilterStatus = "all" | RequestStatus;
@@ -99,7 +101,7 @@ function CourseThumbnail({ src }: { src: string }) {
 }
 
 const filters: EnrollmentFilter[] = [
-  { id: "all", label: "كل الدورات" },
+  { id: "all", label: "كل الطلبات" },
 
   { id: "pending", label: "قيد المراجعة" },
 
@@ -423,20 +425,6 @@ function normalizeCourses(value: unknown): CourseRequests[] {
   return grouped;
 }
 
-function formatDate(value: string | null): string {
-  if (!value) return "التاريخ غير متاح";
-
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) return "التاريخ غير متاح";
-
-  return new Intl.DateTimeFormat("ar-EG", {
-    dateStyle: "medium",
-
-    timeStyle: "short",
-  }).format(date);
-}
-
 function statusLabel(status: RequestStatus): string {
   if (status === "approved") return "تمت الموافقة";
 
@@ -606,6 +594,22 @@ export default function TeacherEnrollmentRequests({
   }
 
   async function decide(request: EnrollmentRequest, approve: boolean) {
+    if (request.status === "pending") {
+      const confirmed = await confirm({
+        title: approve ? "اعتماد طلب الالتحاق؟" : "رفض طلب الالتحاق؟",
+
+        message: approve
+          ? `سيتمكن ${request.studentName} من الوصول إلى محتوى الدورة بعد الاعتماد.`
+          : `لن يتمكن ${request.studentName} من الوصول إلى هذه الدورة، ويمكنك إعادة قبوله لاحقاً.`,
+
+        variant: approve ? "info" : "warning",
+
+        confirmText: approve ? "اعتماد الطلب" : "رفض الطلب",
+      });
+
+      if (!confirmed) return;
+    }
+
     if (request.status === "approved" && !approve) {
       const confirmed = await confirm({
         title: "رفض الطالب بعد الموافقة؟",
@@ -749,6 +753,10 @@ export default function TeacherEnrollmentRequests({
             <p className="mt-1 text-sm text-neutral-500">
               راجع طلبات الطلاب لكل دورة واتخذ الإجراء المناسب.
             </p>
+            <p className="mt-2 inline-flex flex-wrap items-center gap-1.5 rounded-lg bg-neutral-50 px-2.5 py-1 text-xs font-semibold text-neutral-600">
+              إجمالي الطلبات: {countLabel(counts.all, nounForms.request)} — الأرقام
+              في التصفية تشمل كل الطلبات.
+            </p>
           </div>
           <label className="relative block w-full lg:max-w-sm">
             <Search
@@ -789,7 +797,7 @@ export default function TeacherEnrollmentRequests({
                     : "bg-white text-neutral-600"
                 }`}
               >
-                {counts[item.id]}
+                {formatCount(counts[item.id])}
               </span>
             </button>
           ))}
@@ -858,11 +866,12 @@ export default function TeacherEnrollmentRequests({
                     </div>
                     <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-neutral-500">
                       <span className="inline-flex items-center gap-1">
-                        <UsersRound size={14} /> {course.requests.length} طلب
+                        <UsersRound size={14} />{" "}
+                        {countLabel(course.requests.length, nounForms.request)}
                       </span>
                       {filter === "all" && (
                         <span className="rounded-full bg-amber-50 px-2.5 py-1 font-semibold text-amber-700">
-                          {pendingCount} قيد المراجعة
+                          {formatCount(pendingCount)} قيد المراجعة
                         </span>
                       )}
                     </div>
@@ -989,7 +998,7 @@ export default function TeacherEnrollmentRequests({
                                 <time
                                   dateTime={request.requestedAt ?? undefined}
                                 >
-                                  {formatDate(request.requestedAt)}
+                                  {formatDate(request.requestedAt, true)}
                                 </time>
                               </div>
                               {request.note && (

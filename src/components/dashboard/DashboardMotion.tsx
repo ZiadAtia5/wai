@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react"
 
+import { formatNumber } from "../../utils/format"
+
 /**
  * Numbers and bars animate once, on mount. They used to wait for an
  * IntersectionObserver hit, so any metric that started below the fold rendered
@@ -76,9 +78,9 @@ export function AnimatedNumber({
   return (
     <span className={className}>
       {prefix}
-      {new Intl.NumberFormat("ar-EG", {
+      {formatNumber(shown, {
         maximumFractionDigits: Number.isInteger(target) ? 0 : 1,
-      }).format(shown)}
+      })}
       {suffix}
     </span>
   )

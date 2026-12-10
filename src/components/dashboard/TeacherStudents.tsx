@@ -15,6 +15,8 @@ import ApiQueryState from "../ApiQueryState"
 
 import PersonAvatar from "../PersonAvatar"
 
+import { countLabel, nounForms } from "../../utils/format"
+
 import StudentDetailDialog from "./StudentDetailDialog"
 
 import { getLoadingItemCount, Skeleton, SkeletonAvatar } from "../Skeleton"
@@ -138,14 +140,7 @@ export default function TeacherStudents() {
             {loading ? (
               <Skeleton className="h-3 w-12 bg-emerald-900/10" />
             ) : (
-              <>
-                {students.length}{" "}
-                {students.length === 2
-                  ? "طالبان"
-                  : students.length === 0 || students.length === 1
-                    ? "طالب"
-                    : "طلاب"}
-              </>
+              <>{countLabel(students.length, nounForms.student)}</>
             )}
           </span>
         </div>

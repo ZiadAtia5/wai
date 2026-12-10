@@ -37,6 +37,8 @@ import type { LandingCatalogSummary } from "../types";
 import { CourseGridSkeleton } from "./LandingSkeletons";
 
 import { formatEgp } from "../../../utils/currency";
+
+import FallbackImage from "../../../components/FallbackImage";
 import {
   enrollmentCourseId,
   enrollmentRecords,
@@ -347,14 +349,12 @@ export default function FeaturedCoursesSection({
                   >
                     <div className="relative h-44 w-full shrink-0 overflow-hidden bg-gradient-to-br from-[#072d1c] via-[#0e5233] to-[#187d4d] sm:h-48 lg:h-44">
                       {cover ? (
-                        <img
+                        <FallbackImage
                           src={cover}
-                          alt=""
-                          loading="lazy"
-                          decoding="async"
                           width={800}
                           height={450}
                           className="absolute inset-0 size-full object-cover"
+                          fallback={null}
                         />
                       ) : (
                         <div className="absolute inset-0 flex items-center justify-center">

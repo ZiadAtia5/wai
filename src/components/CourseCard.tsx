@@ -4,6 +4,8 @@ import { BookOpen, GraduationCap } from "lucide-react";
 
 import { resolveApiImageUrl } from "../api/client";
 
+import FallbackImage from "./FallbackImage";
+
 import CourseMetadataBadges from "./CourseMetadataBadges";
 
 import CourseTeacherAvatar from "./CourseTeacherAvatar";
@@ -32,6 +34,21 @@ interface CourseCardProps {
   children?: ReactNode;
 
   className?: string;
+}
+
+/** The cover used when a course has no image or its file is missing. */
+export function CourseCoverPlaceholder() {
+  return (
+    <div className="absolute inset-0 bg-gradient-to-br from-nuwa-deep via-nuwa-base to-emerald-400">
+      <div className="absolute -left-6 -top-14 size-40 rounded-full border border-white/20" />
+      <div className="absolute -left-2 -top-8 size-28 rounded-full border border-white/20" />
+      <BookOpen
+        size={32}
+        className="absolute left-4 top-4 text-white/70"
+        aria-hidden="true"
+      />
+    </div>
+  );
 }
 
 function nestedRecord(value: unknown): CourseRecord {
@@ -88,30 +105,13 @@ export default function CourseCard({
       className={`flex min-w-0 flex-col overflow-hidden rounded-2xl border border-stroke bg-white shadow-nuwa transition duration-200 hover:-translate-y-0.5 hover:border-nuwa-base/30 hover:shadow-nuwa-md ${className}`}
     >
       <div className="relative h-40 shrink-0 overflow-hidden bg-gradient-to-br from-nuwa-deep via-nuwa-base to-emerald-400 sm:h-44">
-        {coverUrl ? (
-          <img
-            src={coverUrl}
-            alt=""
-            loading="lazy"
-            decoding="async"
-            width={640}
-            height={360}
-            onError={(event) => {
-              event.currentTarget.style.display = "none";
-            }}
-            className="absolute inset-0 size-full object-cover"
-          />
-        ) : (
-          <>
-            <div className="absolute -left-6 -top-14 size-40 rounded-full border border-white/20" />
-            <div className="absolute -left-2 -top-8 size-28 rounded-full border border-white/20" />
-            <BookOpen
-              size={32}
-              className="absolute left-4 top-4 text-white/70"
-              aria-hidden="true"
-            />
-          </>
-        )}
+        <FallbackImage
+          src={coverUrl}
+          width={640}
+          height={360}
+          className="absolute inset-0 size-full object-cover"
+          fallback={<CourseCoverPlaceholder />}
+        />
         <div className="absolute inset-0 bg-gradient-to-t from-neutral-950/70 via-neutral-950/5 to-transparent" />
         {statusLabel && (
           <span

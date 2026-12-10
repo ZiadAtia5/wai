@@ -43,6 +43,10 @@ import { clearApiQueryCache } from "../hooks/useApiQuery"
 
 import { clearPendingEnrollments } from "../utils/pendingEnrollments"
 
+import { academicYearLabel } from "../hooks/useAcademicYears"
+
+import { formatDate } from "../utils/format"
+
 import { enrollmentStatus } from "../utils/courseEnrollments"
 
 import {
@@ -146,6 +150,15 @@ async function loadAllAdminTeachers(query: PageQuery): Promise<unknown> {
   return loadAllPagedCourses(adminApi.teachers, query)
 }
 
+/**
+ * The enrollments screen needs every request, not one page: its filter chips
+ * and counts are read as totals, so a single page made them contradict the
+ * API ("rejected 0" while a rejected enrollment existed).
+ */
+async function loadAllAdminEnrollments(query: PageQuery): Promise<unknown> {
+  return loadAllPagedCourses(enrollmentsApi.adminList, query)
+}
+
 function getSections(
   role: string,
 
@@ -231,7 +244,7 @@ function getSections(
 
         label: "طلبات الالتحاق",
 
-        load: () => enrollmentsApi.adminList(query),
+        load: () => loadAllAdminEnrollments(query),
       },
 
       {
@@ -842,6 +855,27 @@ function getAdminMetrics(data: unknown) {
   return metrics.slice(0, 6)
 }
 
+/**
+ * Each section explains its own emptiness. One shared sentence ("no data
+ * available") told people nothing about what they were looking at.
+ */
+const emptyStateMessages: Record<string, string> = {
+  courses: "لا توجد دورات هنا بعد. أنشئ دورة جديدة لتظهر في هذه القائمة.",
+  teachers: "لا يوجد معلمون مسجلون حتى الآن.",
+  students: "لا يوجد طلاب مسجلون حتى الآن.",
+  pending: "لا توجد طلبات طلاب بانتظار الاعتماد حالياً.",
+  subjects: "لا توجد مواد دراسية بعد. أضف أول مادة من النموذج أعلاه.",
+  "subject-proposals": "لا توجد مواد مقترحة بانتظار المراجعة.",
+  enrollments: "لا توجد طلبات التحاق حتى الآن.",
+  notifications: "لا توجد إشعارات جديدة. ستظهر هنا إشعارات المنصة ورسائلها.",
+  stats: "لا توجد مؤشرات لعرضها في الإحصاءات.",
+  profile: "لا توجد بيانات شخصية لعرضها.",
+}
+
+function emptyStateMessage(key: string): string {
+  return emptyStateMessages[key] ?? "لا يوجد شيء لعرضه في هذا القسم بعد."
+}
+
 function cardFields(record: Record<string, unknown>) {
   return Object.entries(record).filter(
     ([key, value]) =>
@@ -1147,6 +1181,11 @@ export default function DashboardPage({
   )
 
   const [subjectName, setSubjectName] = useState("")
+
+  const [subjectErrors, setSubjectErrors] = useState<{
+    name?: string
+    year?: string
+  }>({})
 
   const [subjectYear, setSubjectYear] = useState("1")
 
@@ -1926,7 +1965,26 @@ export default function DashboardPage({
       isActive: form.get("isActive") === "on",
     }
 
-    if (!body.name || !Number.isFinite(body.academicYear)) return
+    const nextErrors: { name?: string; year?: string } = {}
+
+    if (!body.name) nextErrors.name = "اكتب اسم المادة."
+
+    if (!Number.isFinite(body.academicYear))
+      nextErrors.year = "اختر الصف الدراسي."
+
+    if (nextErrors.name || nextErrors.year) {
+      setSubjectErrors(nextErrors)
+
+      event.currentTarget
+        .querySelector<HTMLElement>(
+          nextErrors.name ? '[name="name"]' : '[name="academicYear"]',
+        )
+        ?.focus()
+
+      return
+    }
+
+    setSubjectErrors({})
 
     setActionLoading("subject-save")
 
@@ -2372,7 +2430,7 @@ export default function DashboardPage({
                 </div>
               </div>
 
-              <div className="flex shrink-0 items-center gap-2">
+              <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
                 {activeKey === "notifications" && (
                   <>
                     <button
@@ -2380,20 +2438,22 @@ export default function DashboardPage({
                       onClick={() => void handleMarkRead()}
                       disabled={actionLoading === "read-all"}
                       aria-label="قراءة كل الإشعارات"
-                      title="قراءة الكل"
-                      className="grid size-10 place-items-center rounded-xl border border-stroke bg-white text-ink-muted transition hover:bg-nuwa-ice hover:text-nuwa-deep disabled:opacity-50"
+                      title="قراءة كل الإشعارات"
+                      className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-stroke bg-white px-3 text-xs font-bold text-ink-muted transition hover:bg-nuwa-ice hover:text-nuwa-deep disabled:opacity-50"
                     >
-                      <CheckCircle2 size={17} />
+                      <CheckCircle2 size={16} />
+                      قراءة الكل
                     </button>
                     <button
                       type="button"
                       onClick={() => void handleDeleteAllNotifications()}
                       disabled={actionLoading === "delete-all-notifications"}
                       aria-label="حذف كل الإشعارات"
-                      title="حذف الكل"
-                      className="grid size-10 place-items-center rounded-xl border border-red-200 bg-red-50 text-red-700 transition hover:bg-red-100 disabled:opacity-50"
+                      title="حذف كل الإشعارات"
+                      className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 text-xs font-bold text-red-700 transition hover:bg-red-100 disabled:opacity-50"
                     >
                       <Trash2 size={16} />
+                      حذف الكل
                     </button>
                     <button
                       type="button"
@@ -3188,6 +3248,7 @@ export default function DashboardPage({
               {role.includes("admin") && activeKey === "subjects" && (
                 <form
                   ref={subjectEditorRef}
+                  noValidate
                   onSubmit={handleSubjectSubmit}
                   className="scroll-mt-28 mb-5 grid gap-3 rounded-xl border border-stroke bg-surface p-4 sm:grid-cols-[1fr_180px_auto_auto] sm:items-end"
                 >
@@ -3203,10 +3264,32 @@ export default function DashboardPage({
                       name="name"
                       required
                       value={subjectName}
-                      onChange={(event) => setSubjectName(event.target.value)}
-                      className="h-10 rounded-lg border border-stroke px-3 text-sm text-ink"
+                      onChange={(event) => {
+                        setSubjectName(event.target.value)
+
+                        setSubjectErrors((current) => ({
+                          ...current,
+                          name: undefined,
+                        }))
+                      }}
+                      aria-invalid={Boolean(subjectErrors.name)}
+                      aria-describedby={
+                        subjectErrors.name ? "subject-name-error" : undefined
+                      }
+                      className={`h-10 rounded-lg border px-3 text-sm text-ink ${
+                        subjectErrors.name ? "border-rose-400" : "border-stroke"
+                      }`}
                       placeholder="مثال: الرياضيات"
                     />
+                    {subjectErrors.name && (
+                      <span
+                        id="subject-name-error"
+                        role="alert"
+                        className="text-xs font-medium text-rose-600"
+                      >
+                        {subjectErrors.name}
+                      </span>
+                    )}
                   </label>
                   <label className="grid gap-1 text-xs font-semibold text-ink-muted">
                     الصف الدراسي
@@ -3215,9 +3298,22 @@ export default function DashboardPage({
                       value={subjectYear}
                       disabled={academicYearsLoading || !academicYears.length}
                       aria-busy={academicYearsLoading}
-                      onChange={(event) => setSubjectYear(event.target.value)}
+                      onChange={(event) => {
+                        setSubjectYear(event.target.value)
+
+                        setSubjectErrors((current) => ({
+                          ...current,
+                          year: undefined,
+                        }))
+                      }}
                       required
-                      className="h-10 rounded-lg border border-stroke bg-white px-3 text-sm text-ink"
+                      aria-invalid={Boolean(subjectErrors.year)}
+                      aria-describedby={
+                        subjectErrors.year ? "subject-year-error" : undefined
+                      }
+                      className={`h-10 rounded-lg border bg-white px-3 text-sm text-ink ${
+                        subjectErrors.year ? "border-rose-400" : "border-stroke"
+                      }`}
                     >
                       {academicYearsLoading && (
                         <option value="">جارٍ تحميل الصفوف الدراسية...</option>
@@ -3228,6 +3324,15 @@ export default function DashboardPage({
                         </option>
                       ))}
                     </select>
+                    {subjectErrors.year && (
+                      <span
+                        id="subject-year-error"
+                        role="alert"
+                        className="text-xs font-medium text-rose-600"
+                      >
+                        {subjectErrors.year}
+                      </span>
+                    )}
                   </label>
                   <label className="flex h-10 items-center gap-2 text-sm text-ink">
                     <input
@@ -3315,7 +3420,7 @@ export default function DashboardPage({
                   isEmpty={Boolean(
                     data && displayedRecords.length === 0 && showGenericRecords,
                   )}
-                  emptyMessage="لا توجد بيانات متاحة لعرضها في هذا القسم حالياً."
+                  emptyMessage={emptyStateMessage(activeKey)}
                   onRetry={() => setReloadKey((key) => key + 1)}
                 >
                   {showGenericRecords && (
@@ -3692,43 +3797,101 @@ export default function DashboardPage({
                                 </span>
                               )}
                               {/* Card Key-Value Grid */}
-                              <dl
-                                className={`mt-4 grid grid-cols-1 gap-x-4 gap-y-3 text-xs sm:grid-cols-2 ${
-                                  activeKey === "students" ? "hidden" : ""
-                                }`}
-                              >
-                                {cardFields(record)
+                              {activeKey === "subjects" ? (
+                                <dl className="mt-4 grid grid-cols-1 gap-3 text-xs">
+                                  <div
+                                    className={`rounded-lg p-2.5 ${roleCellTone}`}
+                                  >
+                                    <dt className="font-semibold text-ink-muted">
+                                      اسم المادة
+                                    </dt>
+                                    <dd className="mt-1 break-words font-medium text-ink">
+                                      {String(record.name ?? "غير محدد")}
+                                    </dd>
+                                  </div>
+                                  <div
+                                    className={`rounded-lg p-2.5 ${roleCellTone}`}
+                                  >
+                                    <dt className="font-semibold text-ink-muted">
+                                      الصف الدراسي
+                                    </dt>
+                                    <dd className="mt-1 font-medium text-ink">
+                                      {academicYearLabel(
+                                        record.academicYear ??
+                                          record.academicYearId ??
+                                          record.year,
+                                        academicYears,
+                                      ) ?? "غير محدد"}
+                                    </dd>
+                                  </div>
+                                  <div
+                                    className={`rounded-lg p-2.5 ${roleCellTone}`}
+                                  >
+                                    <dt className="font-semibold text-ink-muted">
+                                      الحالة
+                                    </dt>
+                                    <dd className="mt-1 font-medium text-ink">
+                                      {record.isActive === false
+                                        ? "موقوفة"
+                                        : "فعّالة"}
+                                    </dd>
+                                  </div>
+                                  {(record.createdAt ?? record.createdOn) !=
+                                    null && (
+                                    <div
+                                      className={`rounded-lg p-2.5 ${roleCellTone}`}
+                                    >
+                                      <dt className="font-semibold text-ink-muted">
+                                        تاريخ الإضافة
+                                      </dt>
+                                      <dd className="mt-1 font-medium text-ink">
+                                        {formatDate(
+                                          record.createdAt ?? record.createdOn,
+                                        )}
+                                      </dd>
+                                    </div>
+                                  )}
+                                </dl>
+                              ) : (
+                                <dl
+                                  className={`mt-4 grid grid-cols-1 gap-x-4 gap-y-3 text-xs sm:grid-cols-2 ${
+                                    activeKey === "students" ? "hidden" : ""
+                                  }`}
+                                >
+                                  {cardFields(record)
 
-                                  .slice(0, 4)
+                                    .slice(0, 4)
 
-                                  .map(([key, value]) => {
-                                    const translatedKey =
-                                      fieldLabels[key] || key
+                                    .map(([key, value]) => {
+                                      const translatedKey =
+                                        fieldLabels[key] || key
 
-                                    return (
-                                      <div
-                                        key={key}
-                                        className={`rounded-lg p-2.5 ${roleCellTone}`}
-                                      >
-                                        <dt className="font-semibold text-ink-muted">
-                                          {translatedKey}
-                                        </dt>
-                                        <dd className="mt-1 font-medium text-ink break-words">
-                                          <FormattedCardValue
-                                            field={key}
-                                            value={value}
-                                          />
-                                        </dd>
-                                      </div>
-                                    )
-                                  })}
-                              </dl>
+                                      return (
+                                        <div
+                                          key={key}
+                                          className={`rounded-lg p-2.5 ${roleCellTone}`}
+                                        >
+                                          <dt className="font-semibold text-ink-muted">
+                                            {translatedKey}
+                                          </dt>
+                                          <dd className="mt-1 font-medium text-ink break-words">
+                                            <FormattedCardValue
+                                              field={key}
+                                              value={value}
+                                            />
+                                          </dd>
+                                        </div>
+                                      )
+                                    })}
+                                </dl>
+                              )}
                               {activeKey === "students" ? (
                                 <StudentDetailsCard
                                   record={record}
                                   academicYears={academicYears}
                                 />
                               ) : (
+                                activeKey !== "subjects" &&
                                 cardFields(record).length > 4 && (
                                   <details className="mt-3 rounded-xl border border-neutral-200 bg-white">
                                     <summary className="cursor-pointer px-3 py-2.5 text-xs font-bold text-nuwa-base">

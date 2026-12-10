@@ -14,6 +14,8 @@ import {
 import { adminApi, enrollmentsApi, type PageQuery } from "../../api/endpoints"
 
 import PersonAvatar from "../PersonAvatar"
+
+import { formatCount } from "../../utils/format"
 import { LIST_PAGE_SIZE } from "../../utils/pagination"
 
 interface AdminSubscriptionsProps {
@@ -482,7 +484,7 @@ export default function AdminSubscriptions({
               المعلمون بالصفحة
             </p>
             <p className="mt-1 text-2xl font-bold tabular-nums">
-              {teachers.length}
+              {formatCount(teachers.length)}
             </p>
           </div>
         </div>
@@ -498,7 +500,7 @@ export default function AdminSubscriptions({
               </p>
             </div>
             <span className="rounded-full bg-nuwa-soft px-3 py-1 text-xs font-bold text-nuwa-deep">
-              {teachers.length}
+              {formatCount(teachers.length)}
             </span>
           </div>
 
@@ -635,7 +637,7 @@ export default function AdminSubscriptions({
                       ? "..."
                       : coursesError
                         ? "—"
-                        : String(courses.length)
+                        : formatCount(courses.length)
                   }
                 />
               </div>
@@ -778,7 +780,7 @@ export default function AdminSubscriptions({
                       <IconMetric
                         icon="students"
                         label="الطلاب المسجلون"
-                        value={String(studentsCount ?? 0)}
+                        value={formatCount(studentsCount ?? 0)}
                       />
                     )}
                   </div>

@@ -9,7 +9,9 @@ import {
 } from "lucide-react";
 
 import { motion, useReducedMotion } from "framer-motion";
-import { Skeleton } from "../../../components/Skeleton";
+import { Skeleton } from "../../../components/Skeleton"
+
+import { countLabel, nounForms } from "../../../utils/format";
 
 import type { NavigateFn } from "../../../types";
 
@@ -92,7 +94,7 @@ export default function LandingHeroSection({
               {loading ? (
                 <Skeleton className="h-4 w-28" />
               ) : data ? (
-                `${data.courseCount.toLocaleString("ar-EG")} دورة تعليمية`
+                `${countLabel(data.courseCount, nounForms.course)} تعليمية`
               ) : (
                 "دورات متنوعة"
               )}
@@ -102,7 +104,7 @@ export default function LandingHeroSection({
               {loading ? (
                 <Skeleton className="h-4 w-24" />
               ) : data ? (
-                `${data.teacherCount.toLocaleString("ar-EG")} معلمون`
+                `${countLabel(data.teacherCount, nounForms.teacher)}`
               ) : (
                 "معلمون متخصصون"
               )}
