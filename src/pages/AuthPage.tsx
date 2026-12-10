@@ -433,11 +433,46 @@ export default function AuthPage({
   }
 
   return (
-    <main className="relative isolate min-h-[calc(100vh-64px)] overflow-hidden bg-[#edf2ef] px-3 py-5 sm:px-6 sm:py-9 lg:px-8 lg:py-12">
-      <div className="pointer-events-none absolute -right-28 top-10 size-80 rounded-full bg-emerald-200/40 blur-3xl" />
-      <div className="pointer-events-none absolute -bottom-32 left-0 size-96 rounded-full bg-teal-100/70 blur-3xl" />
-      <div className="relative mx-auto grid min-h-[min(780px,calc(100svh-6rem))] max-w-6xl overflow-hidden rounded-[1.75rem] border border-white/80 bg-white shadow-[0_30px_100px_-42px_rgba(11,59,37,.35)] sm:rounded-[2rem] lg:grid-cols-[.92fr_1.08fr]">
-        <aside className="relative hidden overflow-hidden bg-gradient-to-br from-[#0b3b25] via-[#105b3a] to-[#0a3020] p-10 text-white lg:flex lg:flex-col lg:justify-between xl:p-14">
+    <main
+      className={`auth-page-${mode} relative isolate flex min-h-[calc(100svh-6rem)] items-center justify-center overflow-hidden bg-[#edf2ef] px-3 py-6 sm:px-6 sm:py-8 lg:px-8`}
+    >
+      {!isLogin && (
+        <>
+          <div className="pointer-events-none absolute -right-28 top-10 size-80 rounded-full bg-emerald-200/40 blur-3xl" />
+          <div className="pointer-events-none absolute -bottom-32 left-0 size-96 rounded-full bg-teal-100/70 blur-3xl" />
+        </>
+      )}
+      {isLogin && (
+        <div
+          aria-hidden="true"
+          className="auth-learning-bubbles pointer-events-none absolute inset-0 overflow-hidden"
+        >
+          <span className="auth-bubble auth-bubble-one">
+            <BookOpen size={22} />
+          </span>
+          <span className="auth-bubble auth-bubble-two">
+            <GraduationCap size={25} />
+          </span>
+          <span className="auth-bubble auth-bubble-three">
+            <Sparkles size={20} />
+          </span>
+          <span className="auth-bubble auth-bubble-four">
+            <BookOpen size={18} />
+          </span>
+        </div>
+      )}
+      <div
+        className={`relative z-10 mx-auto grid w-full overflow-hidden border border-white/80 bg-white shadow-[0_30px_100px_-42px_rgba(11,59,37,.35)] ${
+          isLogin
+            ? "max-w-5xl rounded-[1.75rem] sm:rounded-[2rem] lg:grid-cols-[.88fr_1.12fr]"
+            : "min-h-[min(780px,calc(100svh-6rem))] max-w-6xl rounded-[1.75rem] sm:rounded-[2rem] lg:grid-cols-[.92fr_1.08fr]"
+        }`}
+      >
+        <aside
+          className={`relative hidden overflow-hidden bg-gradient-to-br from-[#0b3b25] via-[#105b3a] to-[#0a3020] text-white lg:flex lg:flex-col lg:justify-between ${
+            isLogin ? "p-7 lg:p-9 xl:p-10" : "p-10 xl:p-14"
+          }`}
+        >
           <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_20%_15%,rgba(66,168,121,.35),transparent_38%),radial-gradient(ellipse_at_90%_90%,rgba(23,107,67,.38),transparent_42%)]" />
           <div className="pointer-events-none absolute -left-24 top-1/3 size-72 rounded-full border border-white/10" />
           <div className="pointer-events-none absolute -left-12 top-[38%] size-48 rounded-full border border-white/10" />
@@ -451,10 +486,10 @@ export default function AuthPage({
               </span>
               وَعي
             </button>
-            <p className="mt-16 text-sm font-semibold tracking-wide text-emerald-200 xl:mt-24">
+            <p className={`text-sm font-semibold tracking-wide text-emerald-200 ${isLogin ? "mt-9 xl:mt-12" : "mt-16 xl:mt-24"}`}>
               رحلتك التعليمية تبدأ هنا
             </p>
-            <h1 className="mt-4 text-4xl font-bold leading-[1.5]">
+            <h1 className={`mt-4 font-bold leading-[1.5] ${isLogin ? "text-3xl xl:text-4xl" : "text-4xl"}`}>
               تعلّم بثقة،
               <br />
               وتقدّم كل يوم.
@@ -464,7 +499,7 @@ export default function AuthPage({
               لهدفك.
             </p>
           </div>
-          <div className="relative grid gap-3">
+          <div className={`relative grid ${isLogin ? "gap-2" : "gap-3"}`}>
             {[
               [BookOpen, "دورات ومحتوى منظم"],
 
@@ -477,7 +512,7 @@ export default function AuthPage({
               return (
                 <div
                   key={String(label)}
-                  className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[.07] p-3.5 text-sm text-emerald-50/90 shadow-lg shadow-black/5 backdrop-blur-sm"
+                  className={`flex items-center gap-3 rounded-2xl border border-white/10 bg-white/[.07] text-sm text-emerald-50/90 shadow-lg shadow-black/5 backdrop-blur-sm ${isLogin ? "p-2.5" : "p-3.5"}`}
                 >
                   <ItemIcon size={18} className="text-emerald-300" />
                   {String(label)}
@@ -487,19 +522,21 @@ export default function AuthPage({
           </div>
         </aside>
 
-        <section className="flex items-center justify-center p-5 sm:p-9 lg:p-12 xl:p-16">
-          <div className="w-full max-w-[540px]">
+        <section
+          className={`flex items-center justify-center ${isLogin ? "p-5 sm:p-8" : "p-5 sm:p-9 lg:p-12 xl:p-16"}`}
+        >
+          <div className={`w-full ${isLogin ? "max-w-sm" : "max-w-[540px]"}`}>
             <button
               onClick={() => navigate("landing")}
-              className="mb-8 inline-flex items-center gap-2 text-sm font-semibold text-ink-muted transition hover:text-nuwa-base lg:hidden"
+              className={`inline-flex items-center gap-2 text-sm font-semibold text-ink-muted transition hover:text-nuwa-base lg:hidden ${isLogin ? "mb-5" : "mb-8"}`}
             >
               <ArrowRight size={17} /> العودة للرئيسية
             </button>
-            <div className="mb-7 sm:mb-9">
+            <div className={`mb-5 ${isLogin ? "sm:mb-6" : "sm:mb-9"}`}>
               <span className="inline-flex items-center gap-2 rounded-full bg-nuwa-soft px-3 py-1.5 text-xs font-bold text-nuwa-base">
                 <GraduationCap size={15} /> منصة وَعي التعليمية
               </span>
-              <h2 className="mt-5 text-3xl font-bold tracking-tight text-ink sm:text-[2.15rem]">
+              <h2 className={`${isLogin ? "mt-3 text-2xl sm:text-[1.8rem]" : "mt-5 text-3xl sm:text-[2.15rem]"} font-bold tracking-tight text-ink`}>
                 {isLogin ? "أهلاً بعودتك" : "أنشئ حسابك الجديد"}
               </h2>
               <p className="mt-2 text-sm leading-6 text-ink-muted">
@@ -525,7 +562,7 @@ export default function AuthPage({
               <form
                 noValidate
                 onSubmit={handleSubmit}
-                className="space-y-4 sm:space-y-5"
+                className={isLogin ? "space-y-3.5" : "space-y-4 sm:space-y-5"}
               >
                 {!isLogin && (
                   <>
@@ -554,14 +591,14 @@ export default function AuthPage({
                 <FieldGroup
                   title={isLogin ? "بيانات الدخول" : "معلومات التواصل"}
                 >
-                  <div className="grid gap-4 sm:grid-cols-2">
+                  <div className={`grid gap-4 ${isLogin ? "grid-cols-1" : "sm:grid-cols-2"}`}>
                     <TextField
                       label="البريد الإلكتروني"
                       name="email"
                       type="email"
                       placeholder="name@example.com"
                       autoComplete="email"
-                      className="sm:col-span-2"
+                      className={isLogin ? undefined : "sm:col-span-2"}
                       errorText={fieldErrors.email}
                     />
 
@@ -699,7 +736,7 @@ export default function AuthPage({
                 </button>
               </form>
             )}
-            <div className="mt-6 border-t border-stroke pt-5 text-center text-sm">
+            <div className={`${isLogin ? "mt-5 pt-4" : "mt-6 pt-5"} border-t border-stroke text-center text-sm`}>
               <span className="text-ink-muted">
                 {isLogin ? "ليس لديك حساب؟" : "لديك حساب بالفعل؟"}{" "}
               </span>

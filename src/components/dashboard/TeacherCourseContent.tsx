@@ -153,6 +153,10 @@ export default function TeacherCourseContent({
 
   const [openContentPanel, setOpenContentPanel] = useState<string | null>(null)
 
+  const [expandedModuleIds, setExpandedModuleIds] = useState<Set<string>>(
+    () => new Set(),
+  )
+
   const [videoInputModes, setVideoInputModes] =
     useState<Record<string, "upload" | "youtube" | null>>({})
 
@@ -1175,9 +1179,9 @@ export default function TeacherCourseContent({
   const modules = records(course.modules)
 
   return (
-    <section className="mt-5 min-w-0 max-w-full rounded-2xl border border-nuwa-base/15 bg-gradient-to-b from-nuwa-ice to-white p-3 shadow-sm sm:p-6">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-base font-bold text-ink">
+    <section className="mt-5 min-w-0 max-w-full rounded-2xl border border-[#d5ded8] bg-[#f1f4f2] p-3 shadow-sm sm:p-6">
+      <div className="mb-5 flex min-w-0 flex-col items-start justify-between gap-2 sm:flex-row sm:items-center">
+        <h3 className="min-w-0 break-words text-base font-bold text-ink">
           محتوى: {String(course.title ?? `الدورة ${courseId}`)}
         </h3>
         <span className="text-xs text-ink-muted">{modules.length} وحدة</span>
@@ -1192,9 +1196,9 @@ export default function TeacherCourseContent({
               current === "add-module" ? null : current,
             )
         }}
-        className="mb-5 rounded-2xl border border-nuwa-base/20 bg-white shadow-sm"
+        className="mb-6 rounded-2xl border border-[#cbd5ce] bg-white shadow-sm"
       >
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-2xl p-4 text-lg font-bold text-nuwa-deep [&::-webkit-details-marker]:hidden">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-2xl bg-[#dce7e0] p-4 text-lg font-bold text-nuwa-deep transition-colors hover:bg-[#d2e0d7] [&::-webkit-details-marker]:hidden">
           <span>إضافة وحدة جديدة</span>
           <ChevronDown size={20} aria-hidden="true" />
         </summary>
@@ -1224,7 +1228,7 @@ export default function TeacherCourseContent({
           </label>
           <button
             disabled={busy}
-            className="h-10 rounded-lg bg-nuwa-base px-4 text-sm font-semibold text-white disabled:opacity-50"
+            className="h-11 w-full rounded-lg bg-nuwa-base px-4 text-sm font-semibold text-white disabled:opacity-50 sm:w-auto"
           >
             إضافة وحدة
           </button>
@@ -1235,7 +1239,7 @@ export default function TeacherCourseContent({
           لا توجد وحدات بعد. أضف أول وحدة للبدء.
         </p>
       ) : (
-        <div className="space-y-3">
+        <div className="space-y-4">
           {modules.map((module, moduleIndex) => {
             const moduleId = String(module.id ?? module.moduleId)
 
@@ -1244,12 +1248,28 @@ export default function TeacherCourseContent({
             return (
               <article
                 key={moduleId}
-                className="min-w-0 rounded-2xl border border-stroke bg-white p-3 shadow-sm transition-shadow hover:shadow-md sm:p-5"
+                className="min-w-0 rounded-2xl border border-[#cbd5ce] bg-white p-3 shadow-md sm:p-5"
               >
-                <h4 className="mb-3 text-xl font-bold text-nuwa-deep sm:text-2xl">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#d2ded6] bg-[#e8efea] p-3 sm:p-4">
+                  <h4 className="break-words text-xl font-bold text-nuwa-deep sm:text-2xl">
                   الوحدة {moduleIndex + 1}
                 </h4>
-                <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-2 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-start sm:gap-3">
+                <button
+                  type="button"
+                  aria-expanded={expandedModuleIds.has(moduleId)}
+                  aria-controls={`module-lessons-${moduleId}`}
+                  onClick={() => setExpandedModuleIds((current) => {
+                    const next = new Set(current)
+                    if (next.has(moduleId)) next.delete(moduleId)
+                    else next.add(moduleId)
+                    return next
+                  })}
+                  className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-[#b8cdbf] bg-white px-3 py-2 text-xs font-semibold text-nuwa-deep transition hover:bg-[#f5f8f6]"
+                >
+                  {expandedModuleIds.has(moduleId) ? "إخفاء الدروس" : "عرض الدروس"}
+                  <ChevronDown size={16} className={`transition-transform ${expandedModuleIds.has(moduleId) ? "rotate-180" : ""}`} />
+                </button>
+                <div className="grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-2 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-start sm:gap-3">
                   <div className="flex shrink-0 gap-1">
                     <button
                       type="button"
@@ -1308,8 +1328,11 @@ export default function TeacherCourseContent({
                   >
                     حذف الوحدة
                   </button>
+                  </div>
                 </div>
-                <ul className="mt-3 min-w-0 space-y-3">
+                {expandedModuleIds.has(moduleId) && (
+                  <>
+                  <ul id={`module-lessons-${moduleId}`} className="mt-3 min-w-0 space-y-3">
                   {lessons.map((lesson, lessonIndex) => {
                     const lessonId = String(lesson.id ?? lesson.lessonId)
 
@@ -1320,7 +1343,7 @@ export default function TeacherCourseContent({
                     return (
                       <li
                         key={lessonId}
-                        className="min-w-0 rounded-xl border border-stroke/70 bg-white"
+                        className="min-w-0 rounded-xl border border-[#d4ddd7] bg-white shadow-sm"
                       >
                         <details
                           name="teacher-course-content"
@@ -1336,7 +1359,7 @@ export default function TeacherCourseContent({
                               )
                           }}
                         >
-                          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl p-4 text-base font-bold text-ink [&::-webkit-details-marker]:hidden sm:text-lg">
+                          <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl bg-[#f0f4f1] p-4 text-base font-bold text-ink transition-colors hover:bg-[#e6eee9] [&::-webkit-details-marker]:hidden sm:text-lg">
                             <span className="min-w-0">
                               <span className="text-nuwa-base">
                                 الدرس {lessonIndex + 1}:
@@ -1354,7 +1377,7 @@ export default function TeacherCourseContent({
                               aria-hidden="true"
                             />
                           </summary>
-                          <div className="border-t border-stroke p-3 sm:p-4">
+                          <div className="border-t border-[#d4ddd7] bg-[#fafcfb] p-3 sm:p-5">
                             <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-2 sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:items-start sm:gap-3">
                               <div className="flex shrink-0 gap-1">
                                 <button
@@ -2617,7 +2640,7 @@ export default function TeacherCourseContent({
                                                               body,
                                                             )
                                                           }}
-                                                          className="mt-2 grid gap-2 sm:grid-cols-[1fr_100px_100px_100px_auto] sm:items-end"
+                                                          className="mt-2 grid min-w-0 gap-2 xl:grid-cols-[minmax(0,1fr)_repeat(3,minmax(72px,100px))_auto] xl:items-end"
                                                         >
                                                           <label
                                                             className={field}
@@ -2907,7 +2930,7 @@ export default function TeacherCourseContent({
                                                             event,
                                                           )
                                                         }
-                                                        className="mt-3 grid gap-2 sm:grid-cols-[1fr_90px_auto_auto] sm:items-end"
+                                                        className="mt-3 grid min-w-0 gap-2 xl:grid-cols-[minmax(0,1fr)_90px_auto_auto] xl:items-end"
                                                       >
                                                         <label
                                                           className={field}
@@ -3326,9 +3349,9 @@ export default function TeacherCourseContent({
                         current === `add-lesson-${moduleId}` ? null : current,
                       )
                   }}
-                  className="mt-3 rounded-xl border border-dashed border-nuwa-base/30 bg-canvas"
+                  className="mt-4 rounded-xl border border-dashed border-[#abc7b5] bg-[#edf3ef]"
                 >
-                  <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl p-4 text-base font-bold text-nuwa-deep [&::-webkit-details-marker]:hidden">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-xl bg-[#e0e9e3] p-4 text-base font-bold text-nuwa-deep transition-colors hover:bg-[#d5e2da] [&::-webkit-details-marker]:hidden">
                     <span>
                       إضافة درس إلى: {String(module.title ?? "هذه الوحدة")}
                     </span>
@@ -3336,7 +3359,7 @@ export default function TeacherCourseContent({
                   </summary>
                   <form
                     onSubmit={(event) => void createLesson(moduleId, event)}
-                    className="grid gap-2 border-t border-stroke p-3 sm:grid-cols-[1fr_1.5fr_100px_auto] sm:items-end"
+                    className="grid min-w-0 gap-3 border-t border-[#cbdcd1] bg-[#f8faf8] p-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_100px_auto] xl:items-end"
                   >
                     <label className={field}>
                       العنوان
@@ -3375,6 +3398,7 @@ export default function TeacherCourseContent({
                     </button>
                   </form>
                 </details>
+                </>)}
               </article>
             )
           })}

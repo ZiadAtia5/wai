@@ -1726,7 +1726,7 @@ export default function DashboardPage({
 
       setActionFeedback(approve ? "تمت الموافقة على الطلب." : "تم رفض الطلب.")
 
-      setReloadKey((key) => key + 1)
+      if (role.includes("admin")) setReloadKey((key) => key + 1)
 
       return true
     } catch (cause) {
@@ -1741,7 +1741,7 @@ export default function DashboardPage({
       if (approve && alreadyHandled) {
         setActionFeedback("الطلب تمت الموافقة عليه بالفعل.")
 
-        setReloadKey((key) => key + 1)
+        if (role.includes("admin")) setReloadKey((key) => key + 1)
 
         return true
       }
@@ -1762,13 +1762,38 @@ export default function DashboardPage({
     try {
       setActionLoading(`${id}-pending`)
 
-      await teachersApi.returnEnrollmentToPending(id)
+      try {
+        await teachersApi.returnEnrollmentToPending(id)
+      } catch (cause) {
+        const message = cause instanceof Error ? cause.message : ""
+        const approvalStateMismatch =
+          /only.*approv|approv.*only|must be approv|مقبول.*الانتظار|الانتظار.*مقبول/i.test(
+            message,
+          )
+
+        if (!approvalStateMismatch) throw cause
+
+        try {
+          await teachersApi.approveEnrollment(id)
+        } catch (approvalCause) {
+          const approvalMessage =
+            approvalCause instanceof Error ? approvalCause.message : ""
+          const alreadyApproved =
+            (approvalCause instanceof ApiError &&
+              approvalCause.status === 409) ||
+            /already approved|already accepted|مقبول بالفعل|تمت الموافقة بالفعل/i.test(
+              approvalMessage,
+            )
+
+          if (!alreadyApproved) throw approvalCause
+        }
+
+        await teachersApi.returnEnrollmentToPending(id)
+      }
 
       setActionFeedback(
         "تم إرجاع الطالب إلى قائمة الانتظار، ويحتفظ بتقدمه في الدورة.",
       )
-
-      setReloadKey((key) => key + 1)
 
       return true
     } catch (cause) {
@@ -2498,8 +2523,6 @@ export default function DashboardPage({
                       setSearch("")
 
                       setSearchInput("")
-
-                      setMobileNavOpen(false)
                     }}
                     aria-current={isActive ? "page" : undefined}
                     className={`relative flex h-12 w-full items-center gap-3 rounded-xl px-3 py-3 text-start text-sm font-semibold transition-colors duration-200 ${

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
+import { createPortal } from "react-dom"
 
 import { getAcademicYears, type AcademicYearResponse } from "../../api/catalog"
 
@@ -23,6 +24,7 @@ import {
   Power,
   PowerOff,
   Trash2,
+  X,
 } from "lucide-react"
 
 import {
@@ -1230,13 +1232,11 @@ export default function RoleForms({
   useEffect(() => {
     const target = editingTeacher
       ? teacherEditorRef.current
-      : editingCourse
-        ? courseEditorRef.current
-        : editingAdminName
-          ? adminNameEditorRef.current
-          : editingProfile
-            ? profileEditorRef.current
-            : null
+      : editingAdminName
+        ? adminNameEditorRef.current
+        : editingProfile
+          ? profileEditorRef.current
+          : null
 
     if (!target) return
 
@@ -1245,9 +1245,37 @@ export default function RoleForms({
     })
 
     return () => window.cancelAnimationFrame(frame)
-  }, [editingTeacher, editingCourse, editingAdminName, editingProfile])
+  }, [editingTeacher, editingAdminName, editingProfile])
 
   const [contentCourseId, setContentCourseId] = useState<string | null>(null)
+
+  const [coverCourseId, setCoverCourseId] = useState<string | null>(null)
+
+  const courseDialogOpen = Boolean(
+    editingCourse || contentCourseId || coverCourseId,
+  )
+
+  useEffect(() => {
+    if (!courseDialogOpen) return
+
+    const previousOverflow = document.body.style.overflow
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setEditingCourse(null)
+        setContentCourseId(null)
+        setCoverCourseId(null)
+      }
+    }
+
+    document.body.style.overflow = "hidden"
+    window.addEventListener("keydown", handleKeyDown)
+
+    return () => {
+      document.body.style.overflow = previousOverflow
+      window.removeEventListener("keydown", handleKeyDown)
+    }
+  }, [courseDialogOpen])
 
   const [progressCourse, setProgressCourse] = useState<string | null>(null)
 
@@ -1416,6 +1444,8 @@ export default function RoleForms({
       request: () => Promise<unknown>,
 
       success: string,
+
+      showSuccess = true,
     ): Promise<boolean> => {
       if (busy) return false
 
@@ -1426,7 +1456,7 @@ export default function RoleForms({
       try {
         await request()
 
-        onFeedback(success)
+        if (showSuccess) onFeedback(success)
 
         onSaved()
 
@@ -1578,7 +1608,7 @@ export default function RoleForms({
   async function createCourse(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
-    if (!selectedSubjectId || selectedSubjectId === "__add_new__") {
+    if (!selectedSubjectId) {
       onFeedback(
         "Ø§Ø®ØªØ± Ø§Ù„Ù…Ø§Ø¯Ø© Ø£Ùˆ Ø£Ø¶ÙÙ‡Ø§ Ù‚Ø¨Ù„ Ø¥Ù†Ø´Ø§Ø¡ Ø§Ù„Ø¯ÙˆØ±Ø©.",
       )
@@ -1662,7 +1692,7 @@ export default function RoleForms({
       });
 
       return createResponse;
-    }, "تم إرسال اقتراح المادة للمراجعة.");
+    }, "", false);
 
     if (!created) return
 
@@ -1673,6 +1703,9 @@ export default function RoleForms({
     const response = asRecord(unwrapApiResponse(createResponse));
     const subject = asRecord(response.subject ?? response);
     const id = subject.id ?? response.id;
+    const yearName =
+      years.find((year) => Number(year.value) === academicYear)?.arabicName ??
+      String(academicYear);
 
     if (subject.isApproved === true && id !== undefined && id !== null) {
       setSubjects((current) => [
@@ -1680,12 +1713,10 @@ export default function RoleForms({
         subject,
       ]);
       setSelectedSubjectId(String(id));
-      onFeedback("تم اعتماد المادة واختيارها للدورة.");
+      onFeedback(`تم اعتماد «${name}» واختيارها للدورة.`);
     } else {
       setSelectedSubjectId("");
-      onFeedback(
-        "تم إرسال المادة للمراجعة. ستظهر في قائمة المواد بعد اعتمادها، وبعدها يمكنك إنشاء الدورة بها.",
-      );
+      onFeedback(`تم إرسال «${name}» للصف ${yearName} للمراجعة.`);
     }
   }
 
@@ -2715,16 +2746,16 @@ export default function RoleForms({
 
   if (isTeacher && section === "courses")
     return (
-      <div className="mb-6 space-y-6">
+      <div className="mb-6 min-w-0 space-y-7">
         <section className="overflow-hidden rounded-2xl border border-stroke bg-white shadow-nuwa">
-          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-stroke bg-gradient-to-l from-nuwa-ice to-white px-5 py-4">
-            <div>
+          <div className="flex flex-col items-stretch gap-3 border-b border-stroke bg-gradient-to-l from-nuwa-ice to-white px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-5">
+            <div className="min-w-0">
               <h3 className="text-base font-bold text-ink">إنشاء دورة جديدة</h3>
               <p className="mt-1 text-xs leading-5 text-ink-muted">
                 احفظها كمسودة أولاً، ثم انشرها عندما تصبح جاهزة للطلاب.
               </p>
             </div>
-            <span className="inline-flex items-center gap-2 rounded-full bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800">
+            <span className="inline-flex w-fit items-center gap-2 rounded-full bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800">
               <span className="size-2 rounded-full bg-amber-500" />
               تُنشأ كمسودة
             </span>
@@ -2732,7 +2763,7 @@ export default function RoleForms({
               type="button"
               aria-expanded={isCreatingCourse}
               onClick={() => setIsCreatingCourse((open) => !open)}
-              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-nuwa-base px-5 text-sm font-bold text-white shadow-sm transition hover:bg-nuwa-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nuwa-base focus-visible:ring-offset-2"
+              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-nuwa-base px-5 text-sm font-bold text-white shadow-sm transition hover:bg-nuwa-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nuwa-base focus-visible:ring-offset-2 sm:w-auto sm:rounded-full"
             >
               <Plus
                 size={17}
@@ -2748,7 +2779,7 @@ export default function RoleForms({
           {isCreatingCourse && (
             <form
               onSubmit={(event) => void createCourse(event)}
-              className="grid gap-4 p-5 sm:grid-cols-2 xl:grid-cols-4"
+              className="grid min-w-0 gap-5 p-4 sm:grid-cols-2 sm:p-5 xl:grid-cols-3"
             >
               <label className={labelClass}>
                 عنوان الدورة
@@ -2761,44 +2792,31 @@ export default function RoleForms({
                   className={fieldClass}
                 />
               </label>
-              <label className={`${labelClass} sm:col-span-2`}>
+              <label
+                className={`${labelClass} min-w-0 sm:col-span-2 xl:col-span-3`}
+              >
                 وصف الدورة
                 <textarea
                   name="description"
                   required
                   maxLength={2000}
-                  rows={2}
+                  rows={4}
                   aria-label="نبذة عن محتوى الدورة وما سيتعلمه الطالب"
                   placeholder="اكتب نبذة تساعد الطالب على معرفة محتوى الدورة"
-                  className="w-full resize-y rounded-lg border border-stroke bg-white px-3 py-2 text-sm text-ink"
+                  className="min-h-28 w-full min-w-0 resize-y rounded-lg border border-stroke bg-white px-3 py-2 text-sm text-ink"
                 />
               </label>
-              <label className={labelClass}>
+              <div className="grid min-w-0 gap-3 rounded-2xl border border-nuwa-base/20 bg-[#f1f6f2] p-3 sm:col-span-2 sm:grid-cols-2 xl:col-span-2">
+                <label className={labelClass}>
                 المادة
                 <select
                   name="subjectId"
                   required
                   aria-label="المادة الدراسية للدورة"
                   className={fieldClass}
-                  value={addingSubject ? "__add_new__" : selectedSubjectId}
+                  value={selectedSubjectId}
                   onChange={(event) => {
-                    const value = event.currentTarget.value
-
-                    if (value === "__add_new__") {
-                      setAddingSubject(true)
-
-                      setSelectedSubjectId("")
-
-                      setNewSubjectYear(
-                        (current) => current || String(years[0]?.value ?? ""),
-                      )
-
-                      return
-                    }
-
-                    setAddingSubject(false)
-
-                    setSelectedSubjectId(value)
+                    setSelectedSubjectId(event.currentTarget.value)
                   }}
                 >
                   <option value="" disabled>
@@ -2809,12 +2827,31 @@ export default function RoleForms({
                       {String(subject.name ?? subject.title ?? subject.id)}
                     </option>
                   ))}
-                  <option value="__add_new__">＋ إضافة مادة جديدة</option>
+
                 </select>
               </label>
+              <button
+                type="button"
+                aria-expanded={addingSubject}
+                onClick={() => {
+                  setAddingSubject((open) => !open)
+                  setNewSubjectYear(
+                    (current) => current || String(years[0]?.value ?? ""),
+                  )
+                }}
+                className="inline-flex min-h-11 w-full items-center justify-center gap-2 self-end rounded-xl border border-nuwa-base/25 bg-nuwa-soft px-4 py-2 text-sm font-semibold text-nuwa-deep transition hover:bg-[#dceee4] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nuwa-base"
+              >
+                <Plus size={16} />
+                {addingSubject ? "إغلاق اقتراح المادة" : "اقتراح مادة جديدة"}
+              </button>
+              </div>
               {addingSubject && (
-                <div className="rounded-2xl border border-nuwa-base/20 bg-nuwa-soft/40 p-4 sm:col-span-2 xl:col-span-4">
-                  <div className="grid gap-3 sm:grid-cols-2">
+                <div className="min-w-0 rounded-2xl border border-[#bfd6c8] bg-[#e8f2ec] p-4 shadow-sm sm:col-span-2 xl:col-span-3 sm:p-5">
+                  <div className="mb-4 border-b border-[#cbdcd1] pb-3">
+                    <h4 className="text-sm font-bold text-nuwa-deep">اقتراح مادة جديدة</h4>
+                    <p className="mt-1 text-xs leading-5 text-ink-muted">اختر اسم المادة والصف الدراسي لإرسالها للمراجعة.</p>
+                  </div>
+                  <div className="grid min-w-0 gap-4 sm:grid-cols-2">
                     <label className={labelClass}>
                       اسم المادة الجديدة
                       <input
@@ -2851,12 +2888,12 @@ export default function RoleForms({
                       </select>
                     </label>
                   </div>
-                  <div className="mt-3 flex flex-wrap gap-2">
+                  <div className="mt-4 grid gap-3 border-t border-[#cbdcd1] pt-4 sm:grid-cols-2">
                     <button
                       type="button"
                       onClick={() => void createSubjectFromCourseForm()}
                       disabled={busy || !newSubjectName.trim() || !years.length}
-                      className="rounded-lg bg-nuwa-base px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+                      className="inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-nuwa-base px-4 py-2 text-sm font-semibold text-white transition hover:bg-nuwa-deep disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       إرسال المادة للمراجعة
                     </button>
@@ -2867,15 +2904,15 @@ export default function RoleForms({
 
                         setNewSubjectName("")
                       }}
-                      className="rounded-lg border border-stroke bg-white px-4 py-2 text-sm font-semibold text-ink-muted"
+                      className="inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-stroke bg-white px-4 py-2 text-sm font-semibold text-ink transition hover:bg-canvas"
                     >
                       إلغاء
                     </button>
                   </div>
                 </div>
               )}
-              <div className="space-y-3">
-                <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border border-stroke bg-white px-3 py-2.5 text-sm font-semibold text-ink">
+              <div className="min-w-0 space-y-3 rounded-2xl border border-stroke bg-[#f3f6f4] p-3">
+                <label className="flex min-h-11 min-w-0 cursor-pointer items-center gap-3 rounded-xl border border-stroke bg-white px-3 py-2.5 text-sm font-semibold text-ink">
                   <input
                     type="checkbox"
                     checked={isCourseFree}
@@ -2907,14 +2944,12 @@ export default function RoleForms({
                   </p>
                 )}
               </div>
-              <div className="flex items-end">
+              <div className="flex min-w-0 items-end rounded-2xl border border-stroke bg-[#f3f6f4] p-3 sm:col-span-2 xl:col-span-3 sm:justify-end">
                 <button
                   disabled={
-                    busy ||
-                    !selectedSubjectId ||
-                    selectedSubjectId === "__add_new__"
+                    busy || !selectedSubjectId
                   }
-                  className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-lg bg-nuwa-base px-4 text-sm font-semibold text-white transition hover:bg-nuwa-deep disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-nuwa-base px-4 text-sm font-semibold text-white transition hover:bg-nuwa-deep disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto sm:min-w-48"
                 >
                   <Plus size={17} />
                   إنشاء كمسودة
@@ -3010,11 +3045,7 @@ export default function RoleForms({
             لا توجد دورات في هذا القسم حاليًا.
           </div>
         ) : (
-          <div
-            className={`grid items-start gap-4 ${
-              contentCourseId ? "grid-cols-1" : "sm:grid-cols-2 xl:grid-cols-3"
-            }`}
-          >
+          <div className="grid items-stretch gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {pagedTeacherCourses.map((course) => {
               const id = String(course.id ?? course.courseId ?? "")
 
@@ -3025,6 +3056,7 @@ export default function RoleForms({
                 id
 
               const isShowingContent = contentCourseId === id
+              const isManagingCover = coverCourseId === id
 
               const coverUrl =
                 typeof course.coverImageUrl === "string"
@@ -3034,9 +3066,7 @@ export default function RoleForms({
               return (
                 <div
                   key={id}
-                  className={`min-w-0 ${
-                    isShowingContent ? "col-span-full" : ""
-                  }`}
+                  className="min-w-0"
                 >
                   <CourseCard
                     course={course}
@@ -3048,7 +3078,7 @@ export default function RoleForms({
                         : "bg-amber-100 text-amber-900"
                     }
                   >
-                    <div className="grid grid-cols-2 gap-2">
+                    <div className="grid min-w-0 grid-cols-1 gap-2.5 sm:grid-cols-2">
                       <button
                         type="button"
                         disabled={busy || !id}
@@ -3059,7 +3089,7 @@ export default function RoleForms({
                             String(course.title ?? `دورة ${id}`),
                           )
                         }
-                        className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-bold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                        className={`inline-flex min-h-11 min-w-0 items-center justify-center gap-2 rounded-lg px-3 py-2 text-xs font-bold leading-5 transition disabled:cursor-not-allowed disabled:opacity-50 ${
                           isPublished
                             ? "border border-amber-200 bg-amber-50 text-amber-900 hover:bg-amber-100"
                             : "bg-emerald-600 text-white hover:bg-emerald-700"
@@ -3070,10 +3100,12 @@ export default function RoleForms({
                       </button>
                       <button
                         type="button"
-                        onClick={() =>
+                        onClick={() => {
+                          setContentCourseId(null)
+                          setCoverCourseId(null)
                           setEditingCourse(isEditing ? null : course)
-                        }
-                        className={`inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs font-bold transition ${
+                        }}
+                        className={`inline-flex min-h-11 min-w-0 items-center justify-center gap-2 rounded-lg border px-3 py-2 text-xs font-bold leading-5 transition ${
                           isEditing
                             ? "border-nuwa-base bg-nuwa-soft text-nuwa-deep"
                             : "border-stroke bg-white text-ink hover:bg-canvas"
@@ -3085,14 +3117,29 @@ export default function RoleForms({
                       </button>
                       <button
                         type="button"
-                        onClick={() =>
+                        onClick={() => {
+                          setEditingCourse(null)
+                          setCoverCourseId(null)
                           setContentCourseId(isShowingContent ? null : id)
-                        }
-                        className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-stroke bg-white px-3 py-2 text-xs font-bold text-ink transition hover:bg-canvas"
+                        }}
+                        className="inline-flex min-h-11 min-w-0 items-center justify-center gap-2 rounded-lg border border-stroke bg-white px-3 py-2 text-xs font-bold leading-5 text-ink transition hover:bg-canvas"
                         aria-expanded={isShowingContent}
                       >
                         <ClipboardCheck size={15} />
                         {isShowingContent ? "إغلاق المحتوى" : "الوحدات والدروس"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingCourse(null)
+                          setContentCourseId(null)
+                          setCoverCourseId(isManagingCover ? null : id)
+                        }}
+                        className="inline-flex min-h-11 min-w-0 items-center justify-center gap-2 rounded-lg border border-stroke bg-white px-3 py-2 text-xs font-bold leading-5 text-ink transition hover:bg-canvas"
+                        aria-expanded={isManagingCover}
+                      >
+                        <ImagePlus size={15} />
+                        {isManagingCover ? "إغلاق الغلاف" : "إدارة الغلاف"}
                       </button>
                       <button
                         type="button"
@@ -3175,210 +3222,106 @@ export default function RoleForms({
                             if (isShowingContent) setContentCourseId(null)
                           })()
                         }}
-                        className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-danger transition hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
+                        className="inline-flex min-h-11 min-w-0 items-center justify-center gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold leading-5 text-danger transition hover:bg-red-100 disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         <Trash2 size={15} />
                         حذف نهائي
                       </button>
                     </div>
 
-                    <details className="mt-3 group rounded-xl border border-stroke bg-canvas/60">
-                      <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2.5 text-xs font-semibold text-ink-muted [&::-webkit-details-marker]:hidden">
-                        <ImagePlus size={15} />
-                        إدارة غلاف الدورة
-                        <span className="me-auto text-[11px] text-nuwa-base group-open:hidden">
-                          فتح
-                        </span>
-                        <span className="me-auto hidden text-[11px] text-nuwa-base group-open:inline">
-                          إغلاق
-                        </span>
-                      </summary>
-                      <div className="border-t border-stroke p-3">
-                        <form
-                          onSubmit={(event) => void uploadCover(id, event)}
-                          className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end"
-                        >
-                          <div className="min-w-0">
-                            <FileUploadField
-                              name="file"
-                              title="اختيار صورة غلاف الدورة"
-                              accept="image/*"
-                              required
-                              disabled={busy}
-                              helperText="اختر صورة من جهازك لقصّها قبل الحفظ"
-                            />
-                          </div>
-                          <button
-                            disabled={busy}
-                            className="inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-stroke bg-white px-4 py-2 text-sm font-semibold text-ink transition hover:bg-canvas disabled:opacity-50 sm:w-auto"
-                          >
-                            رفع الغلاف
-                          </button>
-                        </form>
-                        {uploadingCoverCourseId === id && (
-                          <p
-                            role="status"
-                            className="mt-3 inline-flex items-center gap-2 text-xs font-semibold text-nuwa-base"
-                          >
-                            <LoaderCircle size={15} className="animate-spin" />
-                            جارٍ رفع غلاف الدورة…
-                          </p>
-                        )}
-                        {coverCrop?.courseId === id && (
-                          <ImageCropDialog
-                            file={coverCrop.file}
-                            aspectRatio={16 / 9}
-                            title="تعديل مقاس غلاف الدورة"
-                            onCancel={() => setCoverCrop(null)}
-                            onApply={(croppedFile) => {
-                              setCoverCrop(null)
 
-                              setUploadingCoverCourseId(id)
 
-                              void mutate(
-                                () =>
-                                  teachersApi.uploadCourseCover(
-                                    id,
-
-                                    croppedFile,
-                                  ),
-
-                                "تم تحديث غلاف الدورة.",
-                              ).finally(() => setUploadingCoverCourseId(null))
-                            }}
-                          />
-                        )}
-                        {coverUrl && (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() => {
-                              void confirm({
-                                title: "حذف غلاف الدورة؟",
-
-                                message:
-                                  "سيتم إزالة صورة الغلاف الحالية من الدورة.",
-
-                                variant: "danger",
-
-                                confirmText: "حذف الغلاف",
-
-                                onConfirm: async () => {
-                                  const saved = await mutate(
-                                    () => teachersApi.deleteCourseCover(id),
-
-                                    "تم حذف غلاف الدورة.",
-                                  )
-
-                                  if (!saved)
-                                    throw new Error("تعذر حذف غلاف الدورة.")
-                                },
-                              })
-                            }}
-                            className="mt-2 text-xs font-semibold text-danger hover:underline disabled:opacity-50"
-                          >
-                            حذف الغلاف الحالي
-                          </button>
-                        )}
-                      </div>
-                    </details>
-
-                    {isEditing && (
-                      <form
-                        ref={courseEditorRef}
-                        key={`edit-${id}`}
-                        onSubmit={(event) => void updateCourse(event)}
-                        className="scroll-mt-28 min-w-0 space-y-3 rounded-xl border border-nuwa-base/25 bg-nuwa-ice p-3 sm:p-4"
-                      >
-                        <div>
-                          <h5 className="text-sm font-bold text-nuwa-deep">
-                            تعديل تفاصيل الدورة
-                          </h5>
-                          <p className="mt-1 text-xs text-ink-muted">
-                            التعديلات تظهر هنا أسفل الدورة التي اخترتها.
-                          </p>
-                        </div>
-                        <label className={labelClass}>
-                          عنوان الدورة
-                          <input
-                            name="title"
-                            required
-                            maxLength={160}
-                            defaultValue={String(course.title ?? "")}
-                            className={fieldClass}
-                          />
-                        </label>
-                        <label className={labelClass}>
-                          الوصف
-                          <textarea
-                            name="description"
-                            required
-                            maxLength={2000}
-                            rows={3}
-                            defaultValue={String(course.description ?? "")}
-                            className="w-full resize-y rounded-lg border border-stroke bg-white px-3 py-2 text-sm text-ink"
-                          />
-                        </label>
-                        <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-                          <label className={labelClass}>
-                            السعر بالجنيه المصري
-                            <input
-                              name="price"
-                              type="number"
-                              min="0"
-                              step="0.01"
-                              required
-                              defaultValue={String(course.price ?? 0)}
-                              className={fieldClass}
-                            />
-                          </label>
-                          <label className={labelClass}>
-                            المادة
-                            <select
-                              name="subjectId"
-                              required
-                              defaultValue={String(course.subjectId ?? "")}
-                              className={fieldClass}
-                            >
-                              {subjects.map((subject) => (
-                                <option
-                                  key={String(subject.id)}
-                                  value={String(subject.id)}
-                                >
-                                  {String(
-                                    subject.name ?? subject.title ?? subject.id,
-                                  )}
-                                </option>
-                              ))}
-                            </select>
-                          </label>
-                        </div>
-                        <div className="flex gap-2">
-                          <button
-                            disabled={busy}
-                            className="min-h-10 flex-1 rounded-lg bg-nuwa-base px-4 py-2 text-sm font-semibold text-white hover:bg-nuwa-deep disabled:opacity-50"
-                          >
-                            حفظ التعديلات
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setEditingCourse(null)}
-                            className="min-h-10 rounded-lg border border-stroke bg-white px-4 py-2 text-sm font-semibold text-ink"
-                          >
-                            إلغاء
-                          </button>
-                        </div>
-                      </form>
-                    )}
-
-                    {isShowingContent && (
-                      <TeacherCourseContent
-                        courseId={id}
-                        onChanged={onSaved}
-                        onFeedback={onFeedback}
-                      />
-                    )}
                   </CourseCard>
+                  {(isEditing || isShowingContent || isManagingCover) &&
+                    createPortal(
+                      <div
+                        className="fixed inset-0 z-[100] flex items-end justify-center bg-slate-950/55 p-0 backdrop-blur-[2px] sm:items-center sm:p-5"
+                        onMouseDown={(event) => {
+                          if (event.target === event.currentTarget) {
+                            setEditingCourse(null)
+                            setContentCourseId(null)
+                            setCoverCourseId(null)
+                          }
+                        }}
+                      >
+                        <section
+                          role="dialog"
+                          aria-modal="true"
+                          aria-labelledby={`teacher-course-dialog-${id}`}
+                          className="flex max-h-[94dvh] w-full min-w-0 max-w-5xl flex-col overflow-hidden rounded-t-3xl border border-stroke bg-canvas shadow-2xl sm:rounded-3xl"
+                        >
+                          <header className="flex shrink-0 items-center justify-between gap-4 border-b border-stroke bg-white px-4 py-3 sm:px-6 sm:py-4">
+                            <div className="min-w-0">
+                              <h2 id={`teacher-course-dialog-${id}`} className="truncate text-base font-bold text-ink sm:text-lg">
+                                {isEditing ? "تعديل بيانات الدورة" : isShowingContent ? "إدارة الوحدات والدروس" : "إدارة غلاف الدورة"}
+                              </h2>
+                              <p className="mt-1 truncate text-xs text-ink-muted">{String(course.title ?? `دورة ${id}`)}</p>
+                            </div>
+                            <button
+                              type="button"
+                              aria-label="إغلاق"
+                              onClick={() => { setEditingCourse(null); setContentCourseId(null); setCoverCourseId(null) }}
+                              className="grid size-10 shrink-0 place-items-center rounded-xl border border-stroke bg-white text-ink-muted transition hover:bg-canvas hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nuwa-base"
+                            >
+                              <X size={18} />
+                            </button>
+                          </header>
+                          <div className="min-h-0 flex-1 overflow-y-auto p-3 sm:p-5">
+                            {isEditing && (
+                              <form
+                                ref={courseEditorRef}
+                                key={`edit-${id}`}
+                                onSubmit={(event) => void updateCourse(event)}
+                                className="grid min-w-0 gap-4 rounded-2xl border border-[#c5d4ca] bg-[#e9efeb] p-4 shadow-sm sm:grid-cols-2 sm:p-6"
+                              >
+                                <div className="-mx-4 -mt-4 mb-1 min-w-0 rounded-t-2xl border-b border-[#c5d4ca] bg-[#dce7e0] p-4 sm:-mx-6 sm:-mt-6 sm:col-span-2 sm:px-6">
+                                  <h3 className="text-sm font-bold text-nuwa-deep">بيانات الدورة</h3>
+                                  <p className="mt-1 text-xs text-ink-muted">عدّل العنوان والوصف والسعر والمادة، ثم احفظ التغييرات.</p>
+                                </div>
+                                <label className={`${labelClass} min-w-0 sm:col-span-2`}>
+                                  عنوان الدورة
+                                  <input name="title" required maxLength={160} defaultValue={String(course.title ?? "")} className={fieldClass} />
+                                </label>
+                                <label className={`${labelClass} min-w-0 sm:col-span-2`}>
+                                  الوصف
+                                  <textarea name="description" required maxLength={2000} rows={4} defaultValue={String(course.description ?? "")} className="min-h-28 w-full min-w-0 resize-y rounded-lg border border-stroke bg-white px-3 py-2 text-sm text-ink" />
+                                </label>
+                                <div className="grid min-w-0 gap-4 sm:col-span-2 sm:grid-cols-2">
+                                  <label className={labelClass}>
+                                    السعر بالجنيه المصري
+                                    <input name="price" type="number" min="0" step="0.01" required defaultValue={String(course.price ?? 0)} className={fieldClass} />
+                                  </label>
+                                  <label className={labelClass}>
+                                    المادة
+                                    <select name="subjectId" required defaultValue={String(course.subjectId ?? "")} className={fieldClass}>
+                                      {subjects.map((subject) => <option key={String(subject.id)} value={String(subject.id)}>{String(subject.name ?? subject.title ?? subject.id)}</option>)}
+                                    </select>
+                                  </label>
+                                </div>
+                                <div className="flex flex-col-reverse gap-2 border-t border-nuwa-base/15 pt-4 sm:col-span-2 sm:flex-row sm:justify-end">
+                                  <button disabled={busy} className="min-h-11 w-full rounded-lg bg-nuwa-base px-5 py-2 text-sm font-semibold text-white transition hover:bg-nuwa-deep disabled:opacity-50 sm:w-auto sm:min-w-40">حفظ التعديلات</button>
+                                  <button type="button" onClick={() => setEditingCourse(null)} className="min-h-11 w-full rounded-lg border border-stroke bg-white px-5 py-2 text-sm font-semibold text-ink sm:w-auto sm:min-w-28">إلغاء</button>
+                                </div>
+                              </form>
+                            )}
+                            {isShowingContent && <TeacherCourseContent key={id} courseId={id} onChanged={onSaved} onFeedback={onFeedback} />}
+                            {isManagingCover && (
+                              <div className="grid min-w-0 gap-5 rounded-2xl border border-stroke bg-white p-4 shadow-sm sm:p-6">
+                                <div><h3 className="text-sm font-bold text-ink">صورة غلاف الدورة</h3><p className="mt-1 text-xs leading-5 text-ink-muted">ارفع صورة جديدة وسيظهر لك قصّها قبل الحفظ.</p></div>
+                                <form onSubmit={(event) => void uploadCover(id, event)} className="grid min-w-0 gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+                                  <FileUploadField name="file" title="اختيار صورة غلاف الدورة" accept="image/*" required disabled={busy} helperText="اختر صورة من جهازك لقصّها قبل الحفظ" />
+                                  <button disabled={busy} className="min-h-11 w-full rounded-lg bg-nuwa-base px-5 py-2 text-sm font-semibold text-white transition hover:bg-nuwa-deep disabled:opacity-50 sm:w-auto">رفع الغلاف</button>
+                                </form>
+                                {uploadingCoverCourseId === id && <p role="status" className="inline-flex items-center gap-2 text-xs font-semibold text-nuwa-base"><LoaderCircle size={15} className="animate-spin" />جارٍ رفع غلاف الدورة…</p>}
+                                {coverUrl && <button type="button" disabled={busy} onClick={() => { void confirm({ title: "حذف غلاف الدورة؟", message: "سيتم إزالة صورة الغلاف الحالية من الدورة.", variant: "danger", confirmText: "حذف الغلاف", onConfirm: async () => { const saved = await mutate(() => teachersApi.deleteCourseCover(id), "تم حذف غلاف الدورة."); if (!saved) throw new Error("تعذر حذف غلاف الدورة.") } }) }} className="min-h-10 justify-self-start rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm font-semibold text-danger transition hover:bg-red-100 disabled:opacity-50">حذف الغلاف الحالي</button>}
+                                {coverCrop?.courseId === id && <ImageCropDialog file={coverCrop.file} aspectRatio={16 / 9} title="تعديل مقاس غلاف الدورة" onCancel={() => setCoverCrop(null)} onApply={(croppedFile) => { setCoverCrop(null); setUploadingCoverCourseId(id); void mutate(() => teachersApi.uploadCourseCover(id, croppedFile), "تم تحديث غلاف الدورة.").finally(() => setUploadingCoverCourseId(null)) }} />}
+                              </div>
+                            )}
+                          </div>
+                        </section>
+                      </div>,
+                      document.body,
+                    )}
                 </div>
               )
             })}
