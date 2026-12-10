@@ -986,6 +986,47 @@ function attemptBelongsToStudent(
   return Boolean(attemptEmail && profileEmail && attemptEmail === profileEmail)
 }
 
+/** The newest submitted attempt: the API sends them newest first, but sort on the stored time when it is there. */
+function latestSubmittedAttempt(attempts: RecordValue[]): RecordValue | null {
+  if (!attempts.length) return null
+
+  const attemptTime = (attempt: RecordValue): number => {
+    for (const key of [
+      "submittedAt",
+      "completedAt",
+      "gradedAt",
+      "startedAt",
+      "createdAt",
+    ]) {
+      const value = attempt[key]
+
+      if (typeof value === "string" && value.trim()) {
+        const parsed = Date.parse(value)
+
+        if (Number.isFinite(parsed)) return parsed
+      }
+    }
+
+    return Number.NaN
+  }
+
+  let latest = attempts[0]
+
+  let latestTime = attemptTime(latest)
+
+  for (const attempt of attempts.slice(1)) {
+    const time = attemptTime(attempt)
+
+    if (Number.isFinite(time) && (!Number.isFinite(latestTime) || time > latestTime)) {
+      latest = attempt
+
+      latestTime = time
+    }
+  }
+
+  return latest
+}
+
 function attemptRecords(value: unknown): RecordValue[] {
   const unwrapped = unwrapApiResponse(value)
 
@@ -1248,6 +1289,9 @@ export default function RoleForms({
 
   /** The last submitted attempt, shown to the student as their score. */
   const [quizResult, setQuizResult] = useState<QuizAttemptResult | null>(null)
+
+  /** True when the card shows an attempt loaded from the API, not the one just submitted. */
+  const [quizResultIsPrevious, setQuizResultIsPrevious] = useState(false)
 
   const quizSubmitLock = useRef(false)
 
@@ -1958,6 +2002,8 @@ export default function RoleForms({
 
     setQuizResult(null)
 
+    setQuizResultIsPrevious(false)
+
     setQuizAnswers({})
 
     try {
@@ -1994,11 +2040,25 @@ export default function RoleForms({
           attemptsResult.status === "fulfilled" &&
           Object.keys(studentProfile).length > 0
         ) {
-          persistedAttemptsUsed = attemptRecords(attemptsResult.value).filter(
+          const submittedAttempts = attemptRecords(attemptsResult.value).filter(
             (attempt) =>
               isSubmittedAttempt(attempt) &&
               attemptBelongsToStudent(attempt, studentProfile),
-          ).length
+          )
+
+          persistedAttemptsUsed = submittedAttempts.length
+
+          const latestAttempt = latestSubmittedAttempt(submittedAttempts)
+
+          if (latestAttempt) {
+            const previousResult = quizAttemptResult(latestAttempt)
+
+            if (quizResultLabel(previousResult) !== "") {
+              setQuizResult(previousResult)
+
+              setQuizResultIsPrevious(true)
+            }
+          }
         }
       }
 
@@ -2148,6 +2208,8 @@ export default function RoleForms({
       })
 
       setQuizResult(quizAttemptResult(attempt))
+
+      setQuizResultIsPrevious(false)
 
       const nextAttemptsUsed = quizAttemptsUsed + 1
       const maxAttempts = Math.max(1, Number(quiz.maxAttempts) || 1)
@@ -3956,7 +4018,10 @@ export default function RoleForms({
                   }`}
                 >
                   <p className="text-sm font-bold text-ink">
-                    درجتك في هذه المحاولة: {quizResultLabel(quizResult)}
+                    {quizResultIsPrevious
+                      ? "درجتك في آخر محاولة"
+                      : "درجتك في هذه المحاولة"}
+                    : {quizResultLabel(quizResult)}
                   </p>
                   {quizResult.passed !== null && (
                     <p
