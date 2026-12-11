@@ -2832,8 +2832,8 @@ export default function DashboardPage({
           } lg:mr-[320px] lg:ml-4 lg:px-0 lg:pt-4`}
         >
           <main className="mx-auto w-full max-w-[1920px] flex-1">
-            <header className="sticky top-3 z-30 mb-5 flex min-h-[76px] items-center justify-between gap-3 rounded-2xl border border-stroke/70 bg-surface/95 p-3 shadow-nuwa backdrop-blur-xl sm:top-4 sm:gap-4 sm:rounded-[24px] sm:p-4">
-              <div className="flex min-w-0 items-center gap-3">
+            <header className={`sticky top-3 z-30 mb-5 flex min-h-[76px] items-center justify-between gap-3 rounded-2xl border border-stroke/70 bg-surface/95 p-3 shadow-nuwa backdrop-blur-xl sm:top-4 sm:gap-4 sm:rounded-[24px] sm:p-4 ${activeKey === "notifications" ? "flex-wrap" : ""}`}>
+              <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
                 <button
                   type="button"
                   onClick={() => setMobileNavOpen(true)}
@@ -2861,7 +2861,7 @@ export default function DashboardPage({
                 </div>
               </div>
 
-              <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+              <div className={`flex shrink-0 flex-wrap items-center justify-end gap-2 ${activeKey === "notifications" ? "order-3 grid w-full grid-cols-2 border-t border-stroke/70 pt-3 sm:order-none sm:flex sm:w-auto sm:basis-auto sm:border-0 sm:pt-0" : ""}`}>
                 {activeKey === "notifications" && (
                   <>
                     <button
@@ -2870,7 +2870,7 @@ export default function DashboardPage({
                       disabled={actionLoading === "read-all"}
                       aria-label="قراءة كل الإشعارات"
                       title="قراءة كل الإشعارات"
-                      className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-stroke bg-white px-3 text-xs font-bold text-ink-muted transition hover:bg-nuwa-ice hover:text-nuwa-deep disabled:opacity-50"
+                      className="inline-flex min-h-10 min-w-0 w-full items-center justify-center gap-1.5 rounded-xl border border-stroke bg-white px-2 text-xs font-bold text-ink-muted transition hover:bg-nuwa-ice hover:text-nuwa-deep disabled:opacity-50 sm:w-auto sm:px-3"
                     >
                       <CheckCircle2 size={16} />
                       قراءة الكل
@@ -2881,7 +2881,7 @@ export default function DashboardPage({
                       disabled={actionLoading === "delete-all-notifications"}
                       aria-label="حذف كل الإشعارات"
                       title="حذف كل الإشعارات"
-                      className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 text-xs font-bold text-red-700 transition hover:bg-red-100 disabled:opacity-50"
+                      className="inline-flex min-h-10 min-w-0 w-full items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-2 text-xs font-bold text-red-700 transition hover:bg-red-100 disabled:opacity-50 sm:w-auto sm:px-3"
                     >
                       <Trash2 size={16} />
                       حذف الكل
@@ -2892,7 +2892,7 @@ export default function DashboardPage({
                       disabled={actionLoading === "delete-read-notifications"}
                       aria-label="حذف الإشعارات المقروءة"
                       title="حذف المقروء"
-                      className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-stroke bg-white px-3 text-xs font-bold text-ink-muted transition hover:bg-canvas hover:text-ink disabled:opacity-50"
+                      className="inline-flex min-h-10 min-w-0 w-full items-center justify-center gap-1.5 rounded-xl border border-stroke bg-white px-2 text-xs font-bold text-ink-muted transition hover:bg-canvas hover:text-ink disabled:opacity-50 sm:w-auto sm:px-3"
                     >
                       <Trash2 size={15} />
                       حذف المقروء
