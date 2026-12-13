@@ -1,21 +1,328 @@
-import { useState, type FormEvent } from "react";
+import {
+  Fragment,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 
 import {
   ArrowLeft,
   BookOpen,
+  Check,
+  ChevronDown,
+  ClipboardCheck,
   GraduationCap,
   Search,
-  UsersRound,
+  TrendingUp,
+  type LucideIcon,
 } from "lucide-react";
 
-import { motion, useReducedMotion } from "framer-motion";
-import { Skeleton } from "../../../components/Skeleton"
+import {
+  motion,
+  useReducedMotion,
+  type TargetAndTransition,
+  type Variants,
+} from "framer-motion";
+import { Skeleton } from "../../../components/Skeleton";
 
 import { countLabel, nounForms } from "../../../utils/format";
 
 import type { NavigateFn } from "../../../types";
 
 import type { LandingCatalogSummary } from "../types";
+
+const EASE: [number, number, number, number] = [0.2, 0.7, 0.2, 1];
+
+const LEVELS = ["ابتدائي", "إعدادي", "ثانوي"];
+
+const HEADLINE_LINE_1 = ["تعلّم.", "تطوّر."];
+const HEADLINE_LINE_2 = ["وَعي", "يفتح", "لك"];
+
+const QUICK_SUBJECTS = [
+  {
+    label: "رياضيات",
+    glyph: "∑",
+    cls: "bg-nuwa-deep text-[13px] text-[#7be0a4]",
+  },
+  {
+    label: "علوم",
+    glyph: "H₂O",
+    cls: "bg-[#d6efe0] text-[10px] text-nuwa-deep",
+  },
+  { label: "لغة عربية", glyph: "ع", cls: "bg-nuwa-base text-sm text-white" },
+  {
+    label: "لغة إنجليزية",
+    glyph: "Aa",
+    cls: "bg-[#f5c04a] text-xs text-nuwa-deep",
+  },
+];
+
+const AVATARS = [
+  { l: "م", cls: "bg-[#7be0a4] text-nuwa-deep" },
+  { l: "أ", cls: "bg-[#f5c04a] text-nuwa-deep" },
+  { l: "س", cls: "bg-nuwa-base text-white" },
+  { l: "ن", cls: "bg-[#d6efe0] text-nuwa-deep" },
+];
+
+/* ───────────────────────── بطاقات المميزات الجانبية ───────────────────────── */
+
+type FeatureKind = "progress" | "steps" | "quiz" | "teachers";
+
+const FEATURES: {
+  kind: FeatureKind;
+  icon: LucideIcon;
+  title: string;
+  sub: string;
+  pos: string;
+  dark?: boolean;
+}[] = [
+  {
+    kind: "progress",
+    icon: TrendingUp,
+    title: "تابع تقدمك",
+    sub: "اعرف أين وصلت",
+    pos: "left-0 top-[176px] -rotate-3",
+  },
+  {
+    kind: "steps",
+    icon: BookOpen,
+    title: "دروس مرتبة",
+    sub: "تعلّم خطوة بخطوة",
+    pos: "left-[28px] top-[380px] rotate-2",
+  },
+  {
+    kind: "quiz",
+    icon: ClipboardCheck,
+    title: "اختبارات دورية",
+    sub: "تأكد من فهمك",
+    pos: "right-0 top-[176px] rotate-3",
+  },
+  {
+    kind: "teachers",
+    icon: GraduationCap,
+    title: "معلمون متخصصون",
+    sub: "خبرة تقرّب المعلومة",
+    pos: "right-[28px] top-[380px] -rotate-2",
+    dark: true,
+  },
+];
+
+const BARS = [34, 48, 42, 62, 56, 80, 100];
+
+function FeatureVisual({ kind }: { kind: FeatureKind }) {
+  if (kind === "progress") {
+    return (
+      <div className="mt-3 flex h-10 items-end gap-1.5" aria-hidden="true">
+        {BARS.map((h, i) => (
+          <span
+            key={i}
+            className={`flex-1 rounded-md ${i === BARS.length - 1 ? "bg-nuwa-base" : "bg-[#cfe9d9]"}`}
+            style={{ height: `${h}%` }}
+          />
+        ))}
+      </div>
+    );
+  }
+
+  if (kind === "steps") {
+    return (
+      <div className="mt-3.5 flex items-center" aria-hidden="true">
+        <span className="grid size-6 shrink-0 place-items-center rounded-full bg-nuwa-base text-white">
+          <Check size={13} strokeWidth={3} />
+        </span>
+        <span className="h-0.5 flex-1 bg-nuwa-base" />
+        <span className="grid size-6 shrink-0 place-items-center rounded-full bg-[#f5c04a] text-[11px] font-extrabold text-nuwa-deep ring-4 ring-[#f5c04a]/30">
+          ٢
+        </span>
+        <span className="h-0.5 flex-1 bg-[#dcebe2]" />
+        <span className="grid size-6 shrink-0 place-items-center rounded-full border-2 border-[#cfe3d6] text-[11px] font-extrabold text-ink-muted">
+          ٣
+        </span>
+      </div>
+    );
+  }
+
+  if (kind === "quiz") {
+    return (
+      <div className="mt-4 flex gap-1.5" aria-hidden="true">
+        {[0, 1, 2, 3, 4].map((i) => (
+          <span
+            key={i}
+            className={`h-2 flex-1 rounded-full ${i < 4 ? "bg-nuwa-base" : "bg-[#dcebe2]"}`}
+          />
+        ))}
+      </div>
+    );
+  }
+
+  return (
+    <div className="mt-3 flex items-center" aria-hidden="true">
+      {AVATARS.map((a, i) => (
+        <span
+          key={a.l}
+          className={`grid size-7 place-items-center rounded-full border-[3px] border-nuwa-deep text-xs font-extrabold ${a.cls} ${i > 0 ? "-ms-2" : ""}`}
+        >
+          {a.l}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/* ───────────────────────── مروحة بطاقات الدورات ───────────────────────── */
+
+type FanMode = "stack" | "fan3" | "fan5";
+
+type CardCustom = { i: number; y: number; rotate: number };
+
+type FanCard = {
+  title: string;
+  grade: string;
+  glyph: string;
+  teacher: string;
+  initial: string;
+  custom: CardCustom;
+  modes: FanMode[];
+  thumb: string;
+  texture: string;
+  glyphCls: string;
+  pill: string;
+  featured?: boolean;
+};
+
+const TEXTURE_LIGHT =
+  "[background-image:repeating-radial-gradient(circle_at_15%_130%,rgba(255,255,255,.1)_0_2px,transparent_2px_22px)]";
+const TEXTURE_DARK_START =
+  "[background-image:repeating-radial-gradient(circle_at_15%_130%,rgba(10,51,33,.08)_0_2px,transparent_2px_22px)]";
+const TEXTURE_DARK_END =
+  "[background-image:repeating-radial-gradient(circle_at_85%_130%,rgba(10,51,33,.07)_0_2px,transparent_2px_22px)]";
+const TEXTURE_MINT =
+  "[background-image:repeating-radial-gradient(circle_at_15%_130%,rgba(123,224,164,.14)_0_2px,transparent_2px_22px)]";
+
+// بطاقات تزيينية (aria-hidden) — بدّل النصوص بأي بيانات تحب.
+const FAN_CARDS: FanCard[] = [
+  {
+    title: "اللغة الإنجليزية",
+    grade: "أولى إعدادي",
+    glyph: "Aa",
+    teacher: "معلم متخصص",
+    initial: "أ",
+    custom: { i: 0, y: 46, rotate: 8 },
+    modes: ["fan5"],
+    thumb: "bg-[#f5c04a]",
+    texture: TEXTURE_DARK_START,
+    glyphCls: "text-[82px] leading-none text-nuwa-deep",
+    pill: "bg-nuwa-deep/10 text-nuwa-deep",
+  },
+  {
+    title: "اللغة العربية",
+    grade: "ثانية ثانوي",
+    glyph: "ع",
+    teacher: "معلم متخصص",
+    initial: "س",
+    custom: { i: 1, y: 16, rotate: 4 },
+    modes: ["stack", "fan3", "fan5"],
+    thumb: "bg-nuwa-base",
+    texture: TEXTURE_LIGHT,
+    glyphCls: "text-[96px] leading-[1.2] text-white",
+    pill: "bg-white/20 text-white",
+  },
+  {
+    title: "الرياضيات",
+    grade: "أولى ثانوي",
+    glyph: "∑",
+    teacher: "محمد حسن",
+    initial: "م",
+    custom: { i: 2, y: 0, rotate: 0 },
+    modes: ["stack", "fan3", "fan5"],
+    thumb: "bg-nuwa-deep",
+    texture: TEXTURE_MINT,
+    glyphCls: "text-[100px] leading-none text-[#7be0a4]",
+    pill: "bg-white/15 text-white",
+    featured: true,
+  },
+  {
+    title: "العلوم",
+    grade: "أولى إعدادي",
+    glyph: "H₂O",
+    teacher: "معلم متخصص",
+    initial: "ن",
+    custom: { i: 3, y: 16, rotate: -4 },
+    modes: ["stack", "fan3", "fan5"],
+    thumb: "bg-[#d6efe0]",
+    texture: TEXTURE_DARK_END,
+    glyphCls: "text-[60px] leading-none text-nuwa-deep",
+    pill: "bg-nuwa-deep/10 text-nuwa-deep",
+  },
+  {
+    title: "الفيزياء",
+    grade: "ثالثة ثانوي",
+    glyph: "F=ma",
+    teacher: "معلم متخصص",
+    initial: "أ",
+    custom: { i: 4, y: 46, rotate: -8 },
+    modes: ["fan5"],
+    thumb: "bg-[#fbefc9]",
+    texture: TEXTURE_DARK_END,
+    glyphCls: "text-[48px] leading-none text-nuwa-deep [direction:ltr]",
+    pill: "bg-nuwa-deep/10 text-nuwa-deep",
+  },
+];
+
+// المروحة تُرسم بمقاس ثابت ثم تُكبَّر/تُصغَّر لتملأ عرض الشاشة
+const FAN_BASE_H = 290;
+const FAN_DESIGN_W: Record<FanMode, number> = {
+  stack: 440,
+  fan3: 730,
+  fan5: 1220,
+};
+const FAN_OVERLAP: Record<FanMode, number> = {
+  stack: -130,
+  fan3: 12,
+  fan5: 12,
+};
+
+function modeFor(width: number): FanMode {
+  if (width < 640) return "stack";
+  if (width < 1024) return "fan3";
+  return "fan5";
+}
+
+function useFanLayout() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(() =>
+    typeof window === "undefined" ? 1280 : window.innerWidth,
+  );
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+
+    if (!el) return;
+
+    const update = () => setWidth(el.clientWidth);
+
+    update();
+
+    const observer = new ResizeObserver(update);
+
+    observer.observe(el);
+
+    return () => observer.disconnect();
+  }, []);
+
+  const mode = modeFor(width);
+  // الشاشات الكبيرة (5 بطاقات) بحجمها الأصلي بدون تكبير، والصغيرة تملأ العرض
+  const maxScale = mode === "fan5" ? 1 : 1.3;
+  const scale = Math.min(
+    maxScale,
+    Math.max(0.6, (width * 0.98) / FAN_DESIGN_W[mode]),
+  );
+
+  return { ref, mode, scale };
+}
+
+/* ───────────────────────── القسم ───────────────────────── */
 
 export default function LandingHeroSection({
   navigate,
@@ -28,48 +335,226 @@ export default function LandingHeroSection({
   loading: boolean;
 }) {
   const [search, setSearch] = useState("");
+  const [level, setLevel] = useState("");
 
   const reduce = !!useReducedMotion();
+
+  const { ref: fanRef, mode, scale } = useFanLayout();
+
+  const fanCards = FAN_CARDS.filter((c) => c.modes.includes(mode));
+
+  /* Variants */
+
+  const root: Variants = {
+    hidden: {},
+    show: {
+      transition: {
+        staggerChildren: reduce ? 0 : 0.06,
+        delayChildren: reduce ? 0 : 0.05,
+      },
+    },
+  };
+
+  const fade: Variants = {
+    hidden: reduce ? { opacity: 1 } : { opacity: 0, filter: "blur(8px)" },
+    show: {
+      opacity: 1,
+      filter: "blur(0px)",
+      transition: { duration: reduce ? 0 : 0.45, ease: EASE },
+    },
+  };
+
+  const rowStagger: Variants = {
+    hidden: {},
+    show: {
+      transition: {
+        staggerChildren: reduce ? 0 : 0.05,
+        delayChildren: reduce ? 0 : 0.04,
+      },
+    },
+  };
+
+  const headline: Variants = {
+    hidden: {},
+    show: { transition: { staggerChildren: reduce ? 0 : 0.07 } },
+  };
+
+  const word: Variants = {
+    hidden: reduce ? { opacity: 1 } : { opacity: 0, filter: "blur(10px)" },
+    show: {
+      opacity: 1,
+      filter: "blur(0px)",
+      transition: { duration: reduce ? 0 : 0.5, ease: EASE },
+    },
+  };
+
+  const mark: Variants = {
+    hidden: { backgroundSize: reduce ? "100% 100%" : "0% 100%" },
+    show: {
+      backgroundSize: "100% 100%",
+      transition: {
+        duration: reduce ? 0 : 0.7,
+        delay: reduce ? 0 : 0.35,
+        ease: EASE,
+      },
+    },
+  };
+
+  const cardVariants: Variants = {
+    hidden: ({ i, y }: CardCustom): TargetAndTransition => ({
+      opacity: 0,
+      x: (i - 2) * 170,
+      y: y + 70,
+      rotate: 0,
+      scale: 0.92,
+      filter: "blur(10px)",
+    }),
+    show: ({ i, y, rotate }: CardCustom): TargetAndTransition => ({
+      opacity: 1,
+      x: 0,
+      y,
+      rotate,
+      scale: 1,
+      filter: "blur(0px)",
+      transition: {
+        type: "spring",
+        stiffness: 105,
+        damping: 17,
+        mass: 0.9,
+        delay: 0.1 + Math.abs(i - 2) * 0.09,
+        opacity: { duration: 0.4 },
+        filter: { duration: 0.5 },
+      },
+    }),
+  };
+
+  /* Actions */
+
+  function goSearch(term: string) {
+    navigate("public:courses", {
+      search: term.trim(),
+      ...(level ? { level } : {}),
+    });
+  }
 
   function submitSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
-    navigate("public:courses", { search: search.trim() });
+    goSearch(search);
   }
 
   return (
-    <section className="relative isolate overflow-hidden bg-[radial-gradient(ellipse_at_18%_20%,rgba(66,168,121,.14),transparent_34%),radial-gradient(ellipse_at_84%_78%,rgba(232,241,232,.8),transparent_36%),linear-gradient(125deg,#fff_0%,#f8fbf7_55%,#edf5ef_100%)]">
-      <div className="pointer-events-none absolute inset-0 opacity-[.14] [background-image:linear-gradient(rgba(23,107,67,.12)_1px,transparent_1px),linear-gradient(90deg,rgba(23,107,67,.12)_1px,transparent_1px)] [background-size:48px_48px] [mask-image:linear-gradient(to_bottom,black,transparent_85%)]" />
+    <section className="relative isolate overflow-hidden bg-[#f3faf6]">
+      {/* خلفية: شبكة تتلاشى + توهجان بحركة بطيئة */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 [background-image:linear-gradient(rgba(10,51,33,.05)_1px,transparent_1px),linear-gradient(90deg,rgba(10,51,33,.05)_1px,transparent_1px)] [background-size:56px_56px] [mask-image:radial-gradient(ellipse_70%_62%_at_50%_34%,#000_25%,transparent_75%)]"
+      />
+      <motion.div
+        aria-hidden="true"
+        animate={
+          reduce ? undefined : { x: [0, 40, 0], opacity: [0.85, 1, 0.85] }
+        }
+        transition={{ duration: 16, repeat: Infinity, ease: "easeInOut" }}
+        className="pointer-events-none absolute -top-[220px] left-1/2 -ml-[550px] h-[640px] w-[1100px] bg-[radial-gradient(closest-side,rgba(123,224,164,.38),rgba(123,224,164,0))]"
+      />
+      <motion.div
+        aria-hidden="true"
+        animate={reduce ? undefined : { x: [0, -36, 0], y: [0, 24, 0] }}
+        transition={{ duration: 20, repeat: Infinity, ease: "easeInOut" }}
+        className="pointer-events-none absolute -right-[120px] top-[200px] size-[520px] bg-[radial-gradient(closest-side,rgba(245,192,74,.2),rgba(245,192,74,0))]"
+      />
 
-      <div className="relative mx-auto grid min-h-[620px] w-full min-w-0 max-w-7xl grid-cols-1 items-center gap-5 px-5 pb-12 pt-28 sm:px-8 sm:pt-32 lg:min-h-[680px] lg:grid-cols-2 lg:gap-10 lg:pb-16">
-        <motion.div
-          initial={reduce ? false : { opacity: 0, y: 18 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.65, ease: [0.2, 0.7, 0.2, 1] }}
-          className="relative z-10 min-w-0 max-w-2xl"
-        >
-          <p className="inline-flex items-center gap-2 text-sm font-semibold text-nuwa-base">
-            <span className="grid size-7 place-items-center rounded-full bg-nuwa-soft">
-              <GraduationCap size={16} aria-hidden="true" />
+      <motion.div
+        variants={root}
+        initial={reduce ? false : "hidden"}
+        animate="show"
+        className="relative"
+      >
+        <div className="relative mx-auto w-full min-w-0 max-w-[1240px] px-5 pt-32 text-center sm:px-8 sm:pt-36">
+          {/* شارة أعلى العنوان */}
+          <motion.div variants={fade}>
+            <span className="relative inline-flex rounded-full bg-[linear-gradient(120deg,rgba(123,224,164,.95),rgba(20,104,63,.22)_48%,rgba(245,192,74,.85))] p-px shadow-[0_14px_30px_-14px_rgba(20,104,63,.55)]">
+              <span className="relative inline-flex items-center gap-2.5 overflow-hidden rounded-full bg-white py-1.5 pe-5 ps-1.5 text-sm font-bold text-nuwa-deep">
+                <span className="grid size-8 place-items-center rounded-full bg-nuwa-deep text-[#7be0a4] shadow-[inset_0_1px_0_rgba(255,255,255,.18)]">
+                  <GraduationCap
+                    size={16}
+                    strokeWidth={2.2}
+                    aria-hidden="true"
+                  />
+                </span>
+                <span>
+                  تعلّم من{" "}
+                  <span className="text-nuwa-base">معلمين متخصصين</span>
+                </span>
+                {!reduce && (
+                  <motion.span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-[#7be0a4]/35 to-transparent"
+                    style={{ skewX: -20 }}
+                    initial={{ x: "-150%" }}
+                    animate={{ x: ["-150%", "420%"] }}
+                    transition={{
+                      duration: 1.6,
+                      ease: "easeInOut",
+                      repeat: Infinity,
+                      repeatDelay: 4.5,
+                      delay: 1.5,
+                    }}
+                  />
+                )}
+              </span>
             </span>
-            تعلّم من معلمين متخصصين
-          </p>
-          <h1 className="mt-5 min-w-0 break-words text-4xl font-extrabold leading-[1.3] text-ink sm:text-5xl lg:text-[3.75rem]">
-            تعلّم. تطوّر.
-            <span className="block text-nuwa-base">وَعي يفتح لك الطريق.</span>
-          </h1>
-          <p className="mt-5 max-w-xl text-base leading-8 text-ink-muted sm:text-lg">
+          </motion.div>
+
+          <motion.h1
+            variants={headline}
+            className="mt-[22px] min-w-0 break-words text-[clamp(2.6rem,5.4vw,4.875rem)] font-extrabold leading-[1.2] tracking-[-0.01em] text-nuwa-deep"
+          >
+            <span className="block">
+              {HEADLINE_LINE_1.map((w) => (
+                <Fragment key={w}>
+                  <motion.span variants={word} className="inline-block">
+                    {w}
+                  </motion.span>{" "}
+                </Fragment>
+              ))}
+            </span>
+            <span className="block">
+              {HEADLINE_LINE_2.map((w) => (
+                <Fragment key={w}>
+                  <motion.span variants={word} className="inline-block">
+                    {w}
+                  </motion.span>{" "}
+                </Fragment>
+              ))}
+              <motion.span variants={word} className="inline-block">
+                <motion.span
+                  variants={mark}
+                  className="inline-block rounded-lg px-2.5 text-nuwa-base [background-image:linear-gradient(transparent_62%,rgba(245,192,74,.8)_62%,rgba(245,192,74,.8)_90%,transparent_90%)] [background-position:right] [background-repeat:no-repeat]"
+                >
+                  الطريق.
+                </motion.span>
+              </motion.span>
+            </span>
+          </motion.h1>
+
+          <motion.p
+            variants={fade}
+            className="mx-auto mt-[18px] max-w-[600px] text-balance text-base leading-8 text-ink-muted sm:text-[19px] sm:leading-[1.8]"
+          >
             دورات واضحة، محتوى مرتب، ومعلمون يرافقونك في كل خطوة من رحلتك
             التعليمية.
-          </p>
+          </motion.p>
 
-          <form
+          <motion.form
+            variants={fade}
             onSubmit={submitSearch}
-            className="mt-7 flex min-w-0 max-w-xl items-center gap-2 rounded-xl border border-stroke bg-white p-2 shadow-nuwa-md transition-colors duration-200 focus-within:border-nuwa-base"
+            className="mx-auto mt-[30px] flex min-w-0 max-w-[720px] items-center gap-1.5 rounded-3xl border border-nuwa-deep/10 bg-white p-2 shadow-[0_30px_60px_-22px_rgba(10,51,33,.3)] transition-[border-color,box-shadow] duration-300 focus-within:border-nuwa-base focus-within:shadow-[0_30px_60px_-22px_rgba(10,51,33,.3),0_0_0_4px_rgba(20,104,63,.12)]"
           >
             <Search
-              className="ms-2 shrink-0 text-ink-muted"
-              size={19}
+              className="mx-3 shrink-0 text-ink-muted sm:mx-3.5"
+              size={22}
               aria-hidden="true"
             />
             <input
@@ -77,95 +562,326 @@ export default function LandingHeroSection({
               onChange={(event) => setSearch(event.target.value)}
               aria-label="ابحث عن دورة"
               placeholder="عن أي موضوع تحب أن تتعلّم؟"
-              className="search-focus-input h-11 min-w-0 flex-1 bg-transparent px-1 text-sm text-ink outline-none placeholder:text-ink-muted/75"
+              className="search-focus-input h-12 min-w-0 flex-1 bg-transparent text-base text-nuwa-deep outline-none placeholder:text-ink-muted/75 sm:text-[17px]"
             />
+
+            <div className="relative hidden shrink-0 border-s border-[#e1eee6] sm:block">
+              <select
+                value={level}
+                onChange={(event) => setLevel(event.target.value)}
+                aria-label="المرحلة الدراسية"
+                className="h-12 cursor-pointer appearance-none bg-transparent pe-9 ps-4 text-sm font-semibold text-ink-muted outline-none"
+              >
+                <option value="">جميع المراحل</option>
+                {LEVELS.map((item) => (
+                  <option key={item} value={item}>
+                    {item}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown
+                size={14}
+                strokeWidth={2.4}
+                className="pointer-events-none absolute end-3 top-1/2 -translate-y-1/2 text-ink-muted"
+                aria-hidden="true"
+              />
+            </div>
+
             <button
               type="submit"
-              className="inline-flex h-11 shrink-0 items-center gap-2 rounded-lg bg-nuwa-base px-4 text-sm font-bold text-white transition hover:bg-nuwa-deep sm:px-5"
+              className="group inline-flex h-[52px] shrink-0 items-center gap-2.5 rounded-2xl bg-nuwa-base px-5 text-base font-bold text-white shadow-[0_12px_22px_-10px_rgba(20,104,63,.8)] transition duration-200 hover:bg-nuwa-deep active:scale-[.98] sm:px-6"
             >
               ابحث
-              <ArrowLeft size={16} aria-hidden="true" />
+              <ArrowLeft
+                size={18}
+                strokeWidth={2.4}
+                className="transition-transform duration-200 group-hover:-translate-x-1"
+                aria-hidden="true"
+              />
             </button>
-          </form>
+          </motion.form>
 
-          <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-medium text-ink-muted">
-            <span className="inline-flex items-center gap-1.5">
-              <BookOpen size={15} className="text-nuwa-base" />
+          <motion.div
+            variants={rowStagger}
+            className="mt-[18px] flex flex-wrap items-center justify-center gap-2 text-sm text-ink-muted"
+          >
+            <motion.span variants={fade} className="me-1">
+              تصفح سريعًا:
+            </motion.span>
+            {QUICK_SUBJECTS.map((item) => (
+              <motion.button
+                key={item.label}
+                variants={fade}
+                whileTap={reduce ? undefined : { scale: 0.96 }}
+                type="button"
+                onClick={() => goSearch(item.label)}
+                className="inline-flex h-11 items-center gap-2 rounded-full border border-[#d4e8dc] bg-white pe-4 ps-2 font-semibold text-nuwa-deep transition-colors duration-200 hover:border-nuwa-base hover:bg-[#f1f9f4]"
+              >
+                <span
+                  className={`grid size-[26px] place-items-center rounded-full font-extrabold ${item.cls}`}
+                  aria-hidden="true"
+                >
+                  {item.glyph}
+                </span>
+                {item.label}
+              </motion.button>
+            ))}
+          </motion.div>
+
+          {/* الأفاتارات + العدّادات — الـ skeleton شريط واحد بنفس مقاس النص */}
+          <motion.div
+            variants={rowStagger}
+            className="mt-[22px] flex flex-wrap items-center justify-center gap-3.5 text-sm text-ink-muted"
+          >
+            <motion.span
+              variants={rowStagger}
+              className="flex items-center"
+              aria-hidden="true"
+            >
+              {AVATARS.map((a, i) => (
+                <motion.span
+                  key={a.l}
+                  variants={fade}
+                  className={`grid size-[34px] place-items-center rounded-full border-[3px] border-[#f3faf6] text-sm font-extrabold ${a.cls} ${i > 0 ? "-ms-2.5" : ""}`}
+                >
+                  {a.l}
+                </motion.span>
+              ))}
+            </motion.span>
+
+            <motion.span
+              variants={fade}
+              className="inline-flex min-h-[22px] items-center"
+              aria-busy={loading}
+            >
               {loading ? (
-                <Skeleton className="h-4 w-28" />
-              ) : data ? (
-                `${countLabel(data.courseCount, nounForms.course)} تعليمية`
+                <Skeleton className="h-[18px] w-[200px] max-w-full rounded-full" />
               ) : (
-                "دورات متنوعة"
+                <motion.span
+                  initial={reduce ? false : { opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  transition={{ duration: 0.3 }}
+                  className="inline-flex flex-wrap items-center justify-center gap-x-1.5"
+                >
+                  {data ? (
+                    <>
+                      <b className="font-bold text-nuwa-deep">
+                        {countLabel(data.teacherCount, nounForms.teacher)}
+                      </b>
+                      <span aria-hidden="true">·</span>
+                      {`${countLabel(data.courseCount, nounForms.course)} تعليمية`}
+                    </>
+                  ) : (
+                    <>
+                      <b className="font-bold text-nuwa-deep">معلمون متخصصون</b>
+                      <span aria-hidden="true">·</span>
+                      دورات متنوعة
+                    </>
+                  )}
+                </motion.span>
               )}
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <UsersRound size={15} className="text-nuwa-base" />
-              {loading ? (
-                <Skeleton className="h-4 w-24" />
-              ) : data ? (
-                `${countLabel(data.teacherCount, nounForms.teacher)}`
-              ) : (
-                "معلمون متخصصون"
-              )}
-            </span>
+            </motion.span>
+          </motion.div>
+
+          {/* بطاقات المميزات الجانبية — من xl فقط */}
+          <div className="pointer-events-none absolute inset-x-5 top-0 hidden h-full sm:inset-x-8 xl:block">
+            {FEATURES.map((f, idx) => {
+              const Icon = f.icon;
+
+              return (
+                <div
+                  key={f.title}
+                  className={`absolute w-[232px] scale-[.82] ${
+                    f.pos.startsWith("right")
+                      ? "origin-top-right"
+                      : "origin-top-left"
+                  } ${f.pos}`}
+                >
+                  <motion.div variants={fade}>
+                    <motion.div
+                      animate={reduce ? undefined : { y: [0, -7, 0] }}
+                      transition={{
+                        duration: 5 + idx * 0.7,
+                        repeat: Infinity,
+                        ease: "easeInOut",
+                        delay: 1 + idx * 0.4,
+                      }}
+                      className={`rounded-[22px] p-3.5 text-start ${
+                        f.dark
+                          ? "bg-nuwa-deep text-white ring-1 ring-white/10 shadow-[0_24px_48px_-18px_rgba(10,51,33,.65)]"
+                          : "bg-white ring-1 ring-nuwa-deep/5 shadow-[0_22px_44px_-18px_rgba(10,51,33,.28),inset_0_1px_0_#fff]"
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div>
+                          <div className="text-[15px] font-extrabold leading-6">
+                            {f.title}
+                          </div>
+                          <div
+                            className={`text-xs leading-5 ${f.dark ? "text-[#bfe3cd]" : "text-ink-muted"}`}
+                          >
+                            {f.sub}
+                          </div>
+                        </div>
+                        <span
+                          className={`grid size-7 shrink-0 place-items-center rounded-full ${
+                            f.dark
+                              ? "bg-[#7be0a4] text-nuwa-deep"
+                              : "bg-[#e3f4ea] text-nuwa-base"
+                          }`}
+                        >
+                          <Icon
+                            size={14}
+                            strokeWidth={2.4}
+                            aria-hidden="true"
+                          />
+                        </span>
+                      </div>
+                      <FeatureVisual kind={f.kind} />
+                    </motion.div>
+                  </motion.div>
+                </div>
+              );
+            })}
           </div>
-        </motion.div>
+        </div>
 
-        <motion.div
-          initial={reduce ? false : { opacity: 0, scale: 0.96 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ duration: 0.8, delay: 0.12, ease: [0.2, 0.7, 0.2, 1] }}
-          className="relative mx-auto w-full max-w-[560px] py-5 sm:py-8"
+        {/* مروحة بطاقات الدورات — تُكبَّر/تُصغَّر لتملأ عرض الشاشة وبدون قص جانبي */}
+        <div
+          ref={fanRef}
+          aria-hidden="true"
+          className="relative mt-9 select-none overflow-hidden"
+          style={{ height: FAN_BASE_H * scale }}
         >
           <div
-            aria-hidden="true"
-            className="absolute inset-x-[8%] top-[10%] aspect-square rounded-full border border-nuwa-base/10"
-          />
-          <div
-            aria-hidden="true"
-            className="absolute inset-x-[16%] top-[18%] aspect-square rounded-full border border-dashed border-nuwa-base/20"
-          />
-          <div className="relative mx-auto aspect-[1.13/1] w-[88%] overflow-hidden rounded-[46%_46%_24px_24px] bg-nuwa-soft shadow-[0_32px_70px_-38px_rgba(11,59,37,.55)]">
-            <img
-              src="/student-hero.webp"
-              alt="طالب يراجع دروسه"
-              className="size-full object-cover object-center"
-              fetchPriority="high"
-              decoding="async"
-              width={1280}
-              height={764}
-            />
-            <div
-              aria-hidden="true"
-              className="absolute inset-0 bg-gradient-to-t from-nuwa-deep/20 via-transparent to-white/5"
-            />
+            className="absolute left-1/2 top-0 flex items-start justify-center pt-9"
+            style={{
+              width: FAN_DESIGN_W[mode],
+              height: FAN_BASE_H,
+              marginLeft: -FAN_DESIGN_W[mode] / 2,
+              transform: `scale(${scale})`,
+              transformOrigin: "top center",
+            }}
+          >
+            {fanCards.map((c, idx) => (
+              <motion.div
+                key={c.title}
+                custom={c.custom}
+                variants={cardVariants}
+                whileHover={
+                  reduce
+                    ? undefined
+                    : {
+                        y: c.custom.y - 14,
+                        rotate: c.custom.rotate * 0.5,
+                        transition: {
+                          type: "spring",
+                          stiffness: 260,
+                          damping: 20,
+                        },
+                      }
+                }
+                style={{
+                  transformOrigin: "50% 130%",
+                  marginInlineStart: idx === 0 ? 0 : FAN_OVERLAP[mode],
+                }}
+                className={`group relative shrink-0 ${
+                  c.featured ? "z-10 w-[236px]" : "w-[208px]"
+                }`}
+              >
+                <motion.div
+                  animate={reduce ? undefined : { y: [0, -6, 0] }}
+                  transition={{
+                    duration: 5.5 + c.custom.i * 0.5,
+                    repeat: Infinity,
+                    ease: "easeInOut",
+                    delay: 1.4 + c.custom.i * 0.3,
+                  }}
+                  className={`border border-nuwa-deep/5 bg-white p-2.5 text-start transition-shadow duration-300 ${
+                    c.featured
+                      ? "rounded-[28px] shadow-[0_34px_60px_-18px_rgba(10,51,33,.42)] group-hover:shadow-[0_40px_70px_-16px_rgba(10,51,33,.5)]"
+                      : "rounded-[26px] shadow-[0_24px_44px_-16px_rgba(10,51,33,.3)] group-hover:shadow-[0_32px_54px_-16px_rgba(10,51,33,.4)]"
+                  }`}
+                >
+                  <div
+                    className={`relative overflow-hidden ${
+                      c.featured
+                        ? "h-[150px] rounded-[20px]"
+                        : "h-[140px] rounded-[18px]"
+                    } ${c.thumb}`}
+                  >
+                    <div className={`absolute inset-0 ${c.texture}`} />
+                    <div
+                      className={`absolute inset-0 grid place-items-center font-extrabold ${c.glyphCls}`}
+                    >
+                      {c.glyph}
+                    </div>
+                    <span
+                      className={`absolute start-2.5 top-2.5 rounded-full px-3 py-[3px] text-xs font-bold ${c.pill}`}
+                    >
+                      {c.grade}
+                    </span>
+                    {c.featured && !reduce && (
+                      <motion.span
+                        className="absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-white/25 to-transparent"
+                        style={{ skewX: -12 }}
+                        initial={{ x: "-120%" }}
+                        animate={{ x: ["-120%", "320%"] }}
+                        transition={{
+                          duration: 1.4,
+                          ease: "easeInOut",
+                          repeat: Infinity,
+                          repeatDelay: 5,
+                          delay: 1.8,
+                        }}
+                      />
+                    )}
+                  </div>
+
+                  <div
+                    className={`mx-1.5 mt-3.5 font-extrabold text-nuwa-deep ${c.featured ? "text-[19px]" : "text-lg"}`}
+                  >
+                    {c.title}
+                  </div>
+
+                  <div className="mx-1.5 mt-2 flex items-center justify-between gap-2">
+                    <div className="flex min-w-0 items-center gap-2 text-[13px] text-ink-muted">
+                      <span className="grid size-[26px] shrink-0 place-items-center rounded-full bg-[#d6efe0] text-xs font-extrabold text-nuwa-base">
+                        {c.initial}
+                      </span>
+                      <span className="truncate">{c.teacher}</span>
+                    </div>
+                    <span
+                      className={`grid size-[30px] shrink-0 place-items-center rounded-full ${
+                        c.featured
+                          ? "bg-nuwa-base text-white"
+                          : "bg-[#eaf6ef] text-nuwa-base"
+                      }`}
+                    >
+                      <ArrowLeft
+                        size={14}
+                        strokeWidth={2.6}
+                        className="transition-transform duration-200 group-hover:-translate-x-0.5"
+                      />
+                    </span>
+                  </div>
+
+                  <div className="mx-1.5 mt-3 flex gap-1.5 border-t border-[#e6f0ea] pt-3">
+                    <span className="rounded-full bg-[#f1f9f4] px-2.5 py-[3px] text-xs text-ink-muted">
+                      دروس مرتبة
+                    </span>
+                    <span className="rounded-full bg-[#f1f9f4] px-2.5 py-[3px] text-xs text-ink-muted">
+                      اختبارات دورية
+                    </span>
+                  </div>
+                </motion.div>
+              </motion.div>
+            ))}
           </div>
 
-          <div className="absolute bottom-4 left-0 flex items-center gap-3 rounded-xl border border-stroke bg-white p-3 shadow-nuwa-md sm:bottom-8 sm:left-2 sm:p-4">
-            <span className="grid size-10 place-items-center rounded-lg bg-nuwa-soft text-nuwa-base">
-              <BookOpen size={21} aria-hidden="true" />
-            </span>
-            <span>
-              <span className="block text-xs text-ink-muted">ابدأ بخطوة</span>
-              <span className="mt-0.5 block text-sm font-bold text-ink">
-                دورات تناسب هدفك
-              </span>
-            </span>
-          </div>
-
-          <div className="absolute right-0 top-5 flex items-center gap-2 rounded-xl border border-stroke bg-white/95 px-3 py-2.5 shadow-nuwa-md backdrop-blur sm:right-1 sm:top-9 sm:px-4">
-            <span className="grid size-9 place-items-center rounded-full bg-[#e8f4ed] text-nuwa-base">
-              <GraduationCap size={19} aria-hidden="true" />
-            </span>
-            <span className="text-xs font-bold leading-5 text-ink">
-              تعلّم على
-              <br />
-              وتيرتك
-            </span>
-          </div>
-        </motion.div>
-      </div>
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[110px] bg-gradient-to-t from-[#f3faf6] from-10% to-[#f3faf6]/0" />
+        </div>
+      </motion.div>
     </section>
   );
 }
