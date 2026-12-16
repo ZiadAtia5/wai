@@ -70,14 +70,13 @@ interface IndicatorState {
 }
 
 const STRETCH_TRANSITION = {
-  duration: 0.34,
+  duration: 0.22,
   ease: [0.22, 1, 0.36, 1] as [number, number, number, number],
 }
 
 const CONTRACT_TRANSITION = {
-  duration: 0.42,
-  delay: 0.1,
-  ease: [0.65, 0, 0.35, 1] as [number, number, number, number],
+  duration: 0.22,
+  ease: [0.22, 1, 0.36, 1] as [number, number, number, number],
 }
 
 const sidebarListVariants: Variants = {
@@ -229,9 +228,9 @@ export default function PublicNavbar({
   return createPortal(
     <MotionConfig reducedMotion="user">
       <motion.header
-        initial={{ y: -32, opacity: 0 }}
+        initial={false}
         animate={{ y: 0, opacity: 1 }}
-        transition={{ type: "spring", stiffness: 260, damping: 26 }}
+        transition={{ duration: 0 }}
         className={`fixed inset-x-3 top-4 z-[100] mx-auto max-w-7xl rounded-[1.75rem] border backdrop-blur-xl backdrop-saturate-150 transition-[background-color,border-color,box-shadow] duration-300 sm:inset-x-6 sm:top-5 ${
           isOnLandingHero
             ? "border-[#dce9de]/80 bg-white/80 shadow-[0_12px_36px_rgba(18,67,42,.10)]"
@@ -239,9 +238,7 @@ export default function PublicNavbar({
         }`}
       >
         <div
-          className={`relative mx-auto flex max-w-360 items-center justify-between gap-4 px-4 transition-[height] duration-300 sm:px-7 ${
-            scrolled ? "h-[56px]" : "h-[60px]"
-          }`}
+          className="relative mx-auto flex h-[60px] max-w-360 items-center justify-between gap-4 px-4 sm:px-7"
         >
           {/* اللوجو */}
           <motion.button

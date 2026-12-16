@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef } from "react"
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef } from "react"
 
 import { AnimatePresence, MotionConfig } from "framer-motion"
 
@@ -43,6 +43,7 @@ const PublicTeachersPage = lazy(() => import("./pages/PublicTeachersPage"))
 const TeacherPlatformPage = lazy(() => import("./pages/TeacherPlatformPage"))
 
 const DashboardPage = lazy(() => import("./pages/DashboardPage"))
+const TeacherApplicationPage = lazy(() => import("./pages/TeacherApplicationPage"))
 
 function PublicPageFallback({
   kind = "course",
@@ -135,6 +136,7 @@ export function routeFromPath(pathname: string): AppRoute {
   }
 
   if (first === "teachers") {
+    if (second === "apply") return { view: "teacher:application" }
     if (!second) return { view: "public:teachers" }
 
     if (third === "course" && fourth) {
@@ -186,6 +188,9 @@ function pathFor(
     case "public:teachers":
       return withSearch("/teachers", params?.search)
 
+    case "teacher:application":
+      return "/teachers/apply"
+
     case "public:course-detail": {
       const courseId = params?.courseId ?? route.courseId
 
@@ -229,9 +234,21 @@ function AppLayout() {
 
   const routerNavigate = useNavigate()
 
+  const backgroundLocation = (location.state as { backgroundLocation?: typeof location } | null)?.backgroundLocation
+  const isTeacherApplicationModal =
+    location.pathname.replace(/\/+$/, "") === "/teachers/apply" &&
+    Boolean(backgroundLocation)
+  const pageLocation = isTeacherApplicationModal ? backgroundLocation! : location
+
+  useLayoutEffect(() => {
+    if (location.pathname === "/register" || location.pathname === "/login") {
+      window.scrollTo({ top: 0, left: 0, behavior: "auto" })
+    }
+  }, [location.pathname])
+
   const route = useMemo(
-    () => routeFromPath(location.pathname),
-    [location.pathname],
+    () => routeFromPath(pageLocation.pathname),
+    [pageLocation.pathname],
   )
 
   const view = route.view
@@ -301,7 +318,17 @@ function AppLayout() {
 
     if (target === `${location.pathname}${location.search}`) return
 
-    routerNavigate(target, { replace: Boolean(params?.replace) })
+    if (nextView === "register" || nextView === "login") {
+      window.scrollTo({ top: 0, behavior: "instant" })
+    }
+
+    routerNavigate(target, {
+      replace: Boolean(params?.replace),
+      state:
+        nextView === "teacher:application"
+          ? { backgroundLocation: location }
+          : undefined,
+    })
   }
 
   const requestedFrom =
@@ -317,11 +344,11 @@ function AppLayout() {
           "'IBM Plex Sans Arabic', 'IBM Plex Sans', system-ui, sans-serif",
       }}
     >
-      {view !== "dashboard" && (
+      {route.view !== "dashboard" && route.view !== "teacher:application" && (
         <PublicNavbar currentView={view} navigate={navigate} />
       )}
       <MotionConfig reducedMotion="user">
-        <div className={view === "dashboard" ? undefined : "pt-24"}>
+        <div className={route.view === "dashboard" || route.view === "teacher:application" ? undefined : "pt-24"}>
           <AnimatePresence
             mode="wait"
             initial={false}
@@ -330,6 +357,8 @@ function AppLayout() {
                 top: 0,
 
                 behavior:
+                  view === "login" ||
+                  view === "register" ||
                   view === "public:courses" ||
                   view === "public:teachers" ||
                   view === "public:course-detail"
@@ -339,7 +368,7 @@ function AppLayout() {
             }
           >
             <PageTransition
-              key={view === "dashboard" ? "dashboard" : location.pathname}
+              key={view === "dashboard" ? "dashboard" : pageLocation.pathname}
               direction={direction}
               animatePage={
                 view !== "dashboard" &&
@@ -360,7 +389,7 @@ function AppLayout() {
                     />
                   }
                 >
-                  <Routes>
+                  <Routes location={pageLocation}>
                     <Route
                       path="/"
                       element={<LandingPage navigate={navigate} />}
@@ -403,6 +432,8 @@ function AppLayout() {
                       element={<PublicTeachersPage navigate={navigate} />}
                     />
 
+                    <Route path="/teachers/apply" element={<TeacherApplicationPage />} />
+
                     <Route
                       path="/teachers/:teacherId"
                       element={<TeacherPlatformRoute navigate={navigate} />}
@@ -436,10 +467,15 @@ function AppLayout() {
                     <Route path="*" element={<Navigate to="/" replace />} />
                   </Routes>
                 </Suspense>
-                {view !== "dashboard" && <PlatformFooter navigate={navigate} />}
+                {route.view !== "dashboard" && route.view !== "teacher:application" && <PlatformFooter navigate={navigate} />}
               </div>
             </PageTransition>
           </AnimatePresence>
+          {isTeacherApplicationModal && (
+            <Suspense fallback={null}>
+              <TeacherApplicationPage onClose={() => routerNavigate(-1)} />
+            </Suspense>
+          )}
         </div>
       </MotionConfig>
     </div>
