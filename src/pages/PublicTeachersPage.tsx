@@ -16,7 +16,11 @@ export default function PublicTeachersPage({
     <>
     <div className="mx-auto max-w-7xl px-4 pt-5 sm:px-6">
       <div className="flex justify-end">
-        <button type="button" onClick={() => navigate("teacher:application")} className="inline-flex items-center gap-2 rounded-xl bg-nuwa-base px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-nuwa-deep">
+        <button
+          type="button"
+          onClick={() => navigate("teacher:application")}
+          className="inline-flex items-center gap-2 rounded-xl bg-nuwa-base px-5 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-nuwa-deep active:scale-[0.98]"
+        >
           <UserPlus size={18} /> انضم كمعلم
         </button>
       </div>

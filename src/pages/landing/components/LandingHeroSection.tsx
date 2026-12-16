@@ -598,7 +598,7 @@ export default function LandingHeroSection({
                 <motion.button
                   key={role}
                   type="button"
-                  whileTap={reduce ? undefined : { scale: 0.97 }}
+                  whileTap={reduce || role === "teacher" ? undefined : { scale: 0.97 }}
                   onClick={() =>
                     navigate(role === "teacher" ? "teacher:application" : "register")
                   }
