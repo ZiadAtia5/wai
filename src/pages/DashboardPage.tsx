@@ -43,6 +43,8 @@ import { clearApiQueryCache } from "../hooks/useApiQuery"
 
 import { clearPendingEnrollments } from "../utils/pendingEnrollments"
 
+import AdminTeacherApplications from "../components/dashboard/AdminTeacherApplications"
+
 import { academicYearLabel } from "../hooks/useAcademicYears"
 
 import { formatDate } from "../utils/format"
@@ -204,6 +206,8 @@ function getSections(
 
         load: () => adminApi.teachers(query),
       },
+
+      { key: "teacher-applications", label: "طلبات انضمام المعلمين", load: () => adminApi.teacherApplications(query) },
 
       {
         key: "subscriptions",
@@ -1871,6 +1875,7 @@ export default function DashboardPage({
     !(role.includes("admin") && activeKey === "stats") &&
     !(role.includes("admin") && activeKey === "teachers") &&
     !(role.includes("admin") && activeKey === "subscriptions") &&
+    !(role.includes("admin") && activeKey === "teacher-applications") &&
     activeKey !== "profile" &&
     !(
       role.includes("teacher") &&
@@ -2743,6 +2748,8 @@ export default function DashboardPage({
                   "student-progress": UsersRound,
 
                   pending: ClipboardList,
+
+                  "teacher-applications": ClipboardList,
 
                   subjects: BookOpen,
 
@@ -3638,6 +3645,9 @@ export default function DashboardPage({
                   onRetry={() => setReloadKey((key) => key + 1)}
                   onApproved={() => setReloadKey((key) => key + 1)}
                 />
+              )}
+              {role.includes("admin") && activeKey === "teacher-applications" && (
+                <AdminTeacherApplications onChanged={() => setReloadKey(key => key + 1)} />
               )}
               {role.includes("admin") && activeKey === "subjects" && (
                 <form

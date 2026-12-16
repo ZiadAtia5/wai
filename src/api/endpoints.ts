@@ -80,6 +80,11 @@ const del = <T>(path: string) => send<T>("DELETE", path)
 const idPath = (id: string | number) => encodeURIComponent(String(id))
 
 export const authApi = {
+  submitTeacherApplication: (body: ApiObject) =>
+    postWithoutAuth<unknown>("/teacher-applications", body),
+
+  teacherApplicationStatus: (email: string) =>
+    apiRequest<unknown>(`/teacher-applications/status${queryString({ email })}`, { method: "GET", skipAuth: true }),
   registerStudent: (body: ApiObject) =>
     postWithoutAuth<unknown>("/auth/register/student", body),
 
@@ -90,6 +95,20 @@ export const authApi = {
 }
 
 export const adminApi = {
+  teacherApplications: (query: PageQuery = {}) =>
+    get<unknown>(`/admin/teacher-applications${queryString(query)}`),
+
+  teacherApplication: (id: string | number) =>
+    get<unknown>(`/admin/teacher-applications/${idPath(id)}`),
+
+  reviewTeacherApplication: (id: string | number, body: ApiObject) =>
+    put<unknown>(`/admin/teacher-applications/${idPath(id)}/review`, body),
+
+  approveTeacherApplication: (id: string | number) =>
+    put<unknown>(`/admin/teacher-applications/${idPath(id)}/approve`),
+
+  rejectTeacherApplication: (id: string | number, body: ApiObject) =>
+    put<unknown>(`/admin/teacher-applications/${idPath(id)}/reject`, body),
   me: () => get<unknown>("/admin/me"),
 
   updateMe: (body: ApiObject) => put<unknown>("/admin/me", body),

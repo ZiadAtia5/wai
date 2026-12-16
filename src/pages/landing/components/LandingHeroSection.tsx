@@ -4,6 +4,7 @@ import {
   useRef,
   useState,
   type FormEvent,
+  type KeyboardEvent,
 } from "react";
 
 import {
@@ -27,6 +28,7 @@ import {
 import { Skeleton } from "../../../components/Skeleton";
 
 import { countLabel, nounForms } from "../../../utils/format";
+import { getAuthToken } from "../../../api/client";
 
 import type { NavigateFn } from "../../../types";
 
@@ -322,6 +324,29 @@ function useFanLayout() {
   return { ref, mode, scale };
 }
 
+/* ───────────────────────── زرارين الانضمام ───────────────────────── */
+
+const JOIN_OPTIONS = [
+  {
+    role: "student",
+    title: "انضم كطالب",
+    sub: "ابدأ رحلة التعلّم",
+    icon: BookOpen,
+    cls: "bg-nuwa-deep text-white ring-1 ring-white/10 shadow-[0_22px_40px_-18px_rgba(10,51,33,.7)] hover:shadow-[0_28px_46px_-18px_rgba(10,51,33,.8)]",
+    iconCls: "bg-[#7be0a4] text-nuwa-deep",
+    subCls: "text-[#bfe3cd]",
+  },
+  {
+    role: "teacher",
+    title: "انضم كمعلم",
+    sub: "شارك خبرتك مع الطلاب",
+    icon: GraduationCap,
+    cls: "bg-white text-nuwa-deep ring-1 ring-[#f5c04a]/70 shadow-[0_22px_40px_-20px_rgba(10,51,33,.4)] hover:ring-2 hover:ring-[#f5c04a]",
+    iconCls: "bg-[#f5c04a] text-nuwa-deep",
+    subCls: "text-ink-muted",
+  },
+] as const;
+
 /* ───────────────────────── القسم ───────────────────────── */
 
 export default function LandingHeroSection({
@@ -342,6 +367,22 @@ export default function LandingHeroSection({
   const { ref: fanRef, mode, scale } = useFanLayout();
 
   const fanCards = FAN_CARDS.filter((c) => c.modes.includes(mode));
+  const isStack = mode === "stack";
+
+  // ترتيب الكروت في الموبيل من الشمال لليمين — اللي في النص هو اللي قدّام
+  const [order, setOrder] = useState(["العلوم", "الرياضيات", "اللغة العربية"]);
+  const [tapped, setTapped] = useState(false);
+
+  function bringToFront(title: string) {
+    if (order[1] === title) return;
+
+    const next = [...order];
+    next[next.indexOf(title)] = next[1];
+    next[1] = title;
+
+    setOrder(next);
+    setTapped(true);
+  }
 
   /* Variants */
 
@@ -547,10 +588,51 @@ export default function LandingHeroSection({
             التعليمية.
           </motion.p>
 
+          {/* زرارين الانضمام */}
+          <motion.div
+            variants={fade}
+            className="mx-auto mt-6 flex max-w-[320px] flex-col gap-2.5 px-1 sm:mt-7 sm:max-w-[540px] sm:gap-3 sm:px-0 sm:flex-row"
+          >
+            {!getAuthToken() && JOIN_OPTIONS.map(
+              ({ role, title, sub, icon: Icon, cls, iconCls, subCls }) => (
+                <motion.button
+                  key={role}
+                  type="button"
+                  whileTap={reduce ? undefined : { scale: 0.97 }}
+                  onClick={() =>
+                    navigate(role === "teacher" ? "teacher:application" : "register")
+                  }
+                  className={`group flex flex-1 items-center gap-2.5 rounded-[18px] p-2 text-start transition-shadow duration-300 sm:gap-3 sm:rounded-[22px] sm:p-2.5 ${cls}`}
+                >
+                  <span
+                    className={`grid size-10 shrink-0 place-items-center rounded-xl sm:size-12 sm:rounded-2xl ${iconCls}`}
+                  >
+                    <Icon size={20} className="sm:hidden" strokeWidth={2.2} aria-hidden="true" />
+                    <Icon size={22} className="hidden sm:block" strokeWidth={2.2} aria-hidden="true" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[15px] font-extrabold leading-5 sm:text-[17px] sm:leading-6">
+                      {title}
+                    </span>
+                    <span className={`block text-xs leading-5 ${subCls}`}>
+                      {sub}
+                    </span>
+                  </span>
+                  <ArrowLeft
+                    size={18}
+                    strokeWidth={2.4}
+                    className="me-1 h-4 w-4 shrink-0 transition-transform duration-200 group-hover:-translate-x-1 sm:me-2 sm:h-[18px] sm:w-[18px]"
+                    aria-hidden="true"
+                  />
+                </motion.button>
+              ),
+            )}
+          </motion.div>
+
           <motion.form
             variants={fade}
             onSubmit={submitSearch}
-            className="mx-auto mt-[30px] flex min-w-0 max-w-[720px] items-center gap-1.5 rounded-3xl border border-nuwa-deep/10 bg-white p-2 shadow-[0_30px_60px_-22px_rgba(10,51,33,.3)] transition-[border-color,box-shadow] duration-300 focus-within:border-nuwa-base focus-within:shadow-[0_30px_60px_-22px_rgba(10,51,33,.3),0_0_0_4px_rgba(20,104,63,.12)]"
+            className="mx-auto mt-5 flex min-w-0 max-w-[720px] items-center gap-1.5 rounded-3xl border border-nuwa-deep/10 bg-white p-2 shadow-[0_30px_60px_-22px_rgba(10,51,33,.3)] transition-[border-color,box-shadow] duration-300 focus-within:border-nuwa-base focus-within:shadow-[0_30px_60px_-22px_rgba(10,51,33,.3),0_0_0_4px_rgba(20,104,63,.12)]"
           >
             <Search
               className="mx-3 shrink-0 text-ink-muted sm:mx-3.5"
@@ -749,7 +831,8 @@ export default function LandingHeroSection({
         {/* مروحة بطاقات الدورات — تُكبَّر/تُصغَّر لتملأ عرض الشاشة وبدون قص جانبي */}
         <div
           ref={fanRef}
-          aria-hidden="true"
+          // في الموبيل الكروت بتتداس، فلازم تفضل ظاهرة لقارئ الشاشة
+          aria-hidden={isStack ? undefined : true}
           className="relative mt-9 select-none overflow-hidden"
           style={{ height: FAN_BASE_H * scale }}
         >
@@ -763,120 +846,171 @@ export default function LandingHeroSection({
               transformOrigin: "top center",
             }}
           >
-            {fanCards.map((c, idx) => (
-              <motion.div
-                key={c.title}
-                custom={c.custom}
-                variants={cardVariants}
-                whileHover={
-                  reduce
-                    ? undefined
-                    : {
-                        y: c.custom.y - 14,
-                        rotate: c.custom.rotate * 0.5,
+            {fanCards.map((c, idx) => {
+              // مكان الكارت بالنسبة للنص: -1 شمال، 0 قدّام، 1 يمين
+              const rel = order.indexOf(c.title) - 1;
+              const front = isStack ? rel === 0 : !!c.featured;
+
+              return (
+                <motion.div
+                  // المفتاح بيتغير مع المقاس عشان الأنيميشن يبدأ صح
+                  key={`${isStack ? "s" : "f"}-${c.title}`}
+                  {...(isStack
+                    ? {
+                        initial: reduce
+                          ? false
+                          : { opacity: 0, x: 0, y: 70, rotate: 0, scale: 0.9 },
+                        animate: {
+                          opacity: 1,
+                          x: rel * 104,
+                          // الكارت المختار بيرتفع لفوق وبعدين يستقر
+                          y: front
+                            ? tapped && !reduce
+                              ? [null, -22, 0]
+                              : 0
+                            : 20,
+                          rotate: rel * 5,
+                          scale: front ? 1 : 0.86,
+                        },
                         transition: {
-                          type: "spring",
-                          stiffness: 260,
-                          damping: 20,
+                          duration: reduce ? 0 : 0.5,
+                          ease: EASE,
+                        },
+                        role: "button",
+                        tabIndex: 0,
+                        "aria-pressed": front,
+                        "aria-label": c.title,
+                        onClick: () => bringToFront(c.title),
+                        onKeyDown: (e: KeyboardEvent) => {
+                          if (e.key !== "Enter" && e.key !== " ") return;
+                          e.preventDefault();
+                          bringToFront(c.title);
                         },
                       }
-                }
-                style={{
-                  transformOrigin: "50% 130%",
-                  marginInlineStart: idx === 0 ? 0 : FAN_OVERLAP[mode],
-                }}
-                className={`group relative shrink-0 ${
-                  c.featured ? "z-10 w-[236px]" : "w-[208px]"
-                }`}
-              >
-                <motion.div
-                  animate={reduce ? undefined : { y: [0, -6, 0] }}
-                  transition={{
-                    duration: 5.5 + c.custom.i * 0.5,
-                    repeat: Infinity,
-                    ease: "easeInOut",
-                    delay: 1.4 + c.custom.i * 0.3,
-                  }}
-                  className={`border border-nuwa-deep/5 bg-white p-2.5 text-start transition-shadow duration-300 ${
-                    c.featured
-                      ? "rounded-[28px] shadow-[0_34px_60px_-18px_rgba(10,51,33,.42)] group-hover:shadow-[0_40px_70px_-16px_rgba(10,51,33,.5)]"
-                      : "rounded-[26px] shadow-[0_24px_44px_-16px_rgba(10,51,33,.3)] group-hover:shadow-[0_32px_54px_-16px_rgba(10,51,33,.4)]"
-                  }`}
+                    : {
+                        custom: c.custom,
+                        variants: cardVariants,
+                        whileHover: reduce
+                          ? undefined
+                          : {
+                              y: c.custom.y - 14,
+                              rotate: c.custom.rotate * 0.5,
+                              transition: {
+                                type: "spring" as const,
+                                stiffness: 260,
+                                damping: 20,
+                              },
+                            },
+                      })}
+                  style={
+                    isStack
+                      ? {
+                          position: "absolute",
+                          top: 36,
+                          left: "50%",
+                          marginLeft: -118,
+                          zIndex: front ? 10 : 1,
+                          cursor: "pointer",
+                          WebkitTapHighlightColor: "transparent",
+                        }
+                      : {
+                          transformOrigin: "50% 130%",
+                          marginInlineStart: idx === 0 ? 0 : FAN_OVERLAP[mode],
+                        }
+                  }
+                  className={`group shrink-0 ${isStack ? "" : "relative"} ${
+                    !isStack && c.featured ? "z-10" : ""
+                  } ${isStack || c.featured ? "w-[236px]" : "w-[208px]"}`}
                 >
-                  <div
-                    className={`relative overflow-hidden ${
-                      c.featured
-                        ? "h-[150px] rounded-[20px]"
-                        : "h-[140px] rounded-[18px]"
-                    } ${c.thumb}`}
+                  <motion.div
+                    animate={reduce ? undefined : { y: [0, -6, 0] }}
+                    transition={{
+                      duration: 5.5 + c.custom.i * 0.5,
+                      repeat: Infinity,
+                      ease: "easeInOut",
+                      delay: 1.4 + c.custom.i * 0.3,
+                    }}
+                    className={`border border-nuwa-deep/5 bg-white p-2.5 text-start transition-shadow duration-300 ${
+                      front
+                        ? "rounded-[28px] shadow-[0_34px_60px_-18px_rgba(10,51,33,.42)] group-hover:shadow-[0_40px_70px_-16px_rgba(10,51,33,.5)]"
+                        : "rounded-[26px] shadow-[0_24px_44px_-16px_rgba(10,51,33,.3)] group-hover:shadow-[0_32px_54px_-16px_rgba(10,51,33,.4)]"
+                    }`}
                   >
-                    <div className={`absolute inset-0 ${c.texture}`} />
                     <div
-                      className={`absolute inset-0 grid place-items-center font-extrabold ${c.glyphCls}`}
+                      className={`relative overflow-hidden ${
+                        front
+                          ? "h-[150px] rounded-[20px]"
+                          : "h-[140px] rounded-[18px]"
+                      } ${c.thumb}`}
                     >
-                      {c.glyph}
-                    </div>
-                    <span
-                      className={`absolute start-2.5 top-2.5 rounded-full px-3 py-[3px] text-xs font-bold ${c.pill}`}
-                    >
-                      {c.grade}
-                    </span>
-                    {c.featured && !reduce && (
-                      <motion.span
-                        className="absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-white/25 to-transparent"
-                        style={{ skewX: -12 }}
-                        initial={{ x: "-120%" }}
-                        animate={{ x: ["-120%", "320%"] }}
-                        transition={{
-                          duration: 1.4,
-                          ease: "easeInOut",
-                          repeat: Infinity,
-                          repeatDelay: 5,
-                          delay: 1.8,
-                        }}
-                      />
-                    )}
-                  </div>
-
-                  <div
-                    className={`mx-1.5 mt-3.5 font-extrabold text-nuwa-deep ${c.featured ? "text-[19px]" : "text-lg"}`}
-                  >
-                    {c.title}
-                  </div>
-
-                  <div className="mx-1.5 mt-2 flex items-center justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-2 text-[13px] text-ink-muted">
-                      <span className="grid size-[26px] shrink-0 place-items-center rounded-full bg-[#d6efe0] text-xs font-extrabold text-nuwa-base">
-                        {c.initial}
+                      <div className={`absolute inset-0 ${c.texture}`} />
+                      <div
+                        className={`absolute inset-0 grid place-items-center font-extrabold ${c.glyphCls}`}
+                      >
+                        {c.glyph}
+                      </div>
+                      <span
+                        className={`absolute start-2.5 top-2.5 rounded-full px-3 py-[3px] text-xs font-bold ${c.pill}`}
+                      >
+                        {c.grade}
                       </span>
-                      <span className="truncate">{c.teacher}</span>
+                      {front && !reduce && (
+                        <motion.span
+                          className="absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-white/25 to-transparent"
+                          style={{ skewX: -12 }}
+                          initial={{ x: "-120%" }}
+                          animate={{ x: ["-120%", "320%"] }}
+                          transition={{
+                            duration: 1.4,
+                            ease: "easeInOut",
+                            repeat: Infinity,
+                            repeatDelay: 5,
+                            delay: 1.8,
+                          }}
+                        />
+                      )}
                     </div>
-                    <span
-                      className={`grid size-[30px] shrink-0 place-items-center rounded-full ${
-                        c.featured
-                          ? "bg-nuwa-base text-white"
-                          : "bg-[#eaf6ef] text-nuwa-base"
-                      }`}
-                    >
-                      <ArrowLeft
-                        size={14}
-                        strokeWidth={2.6}
-                        className="transition-transform duration-200 group-hover:-translate-x-0.5"
-                      />
-                    </span>
-                  </div>
 
-                  <div className="mx-1.5 mt-3 flex gap-1.5 border-t border-[#e6f0ea] pt-3">
-                    <span className="rounded-full bg-[#f1f9f4] px-2.5 py-[3px] text-xs text-ink-muted">
-                      دروس مرتبة
-                    </span>
-                    <span className="rounded-full bg-[#f1f9f4] px-2.5 py-[3px] text-xs text-ink-muted">
-                      اختبارات دورية
-                    </span>
-                  </div>
+                    <div
+                      className={`mx-1.5 mt-3.5 font-extrabold text-nuwa-deep ${front ? "text-[19px]" : "text-lg"}`}
+                    >
+                      {c.title}
+                    </div>
+
+                    <div className="mx-1.5 mt-2 flex items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2 text-[13px] text-ink-muted">
+                        <span className="grid size-[26px] shrink-0 place-items-center rounded-full bg-[#d6efe0] text-xs font-extrabold text-nuwa-base">
+                          {c.initial}
+                        </span>
+                        <span className="truncate">{c.teacher}</span>
+                      </div>
+                      <span
+                        className={`grid size-[30px] shrink-0 place-items-center rounded-full ${
+                          front
+                            ? "bg-nuwa-base text-white"
+                            : "bg-[#eaf6ef] text-nuwa-base"
+                        }`}
+                      >
+                        <ArrowLeft
+                          size={14}
+                          strokeWidth={2.6}
+                          className="transition-transform duration-200 group-hover:-translate-x-0.5"
+                        />
+                      </span>
+                    </div>
+
+                    <div className="mx-1.5 mt-3 flex gap-1.5 border-t border-[#e6f0ea] pt-3">
+                      <span className="rounded-full bg-[#f1f9f4] px-2.5 py-[3px] text-xs text-ink-muted">
+                        دروس مرتبة
+                      </span>
+                      <span className="rounded-full bg-[#f1f9f4] px-2.5 py-[3px] text-xs text-ink-muted">
+                        اختبارات دورية
+                      </span>
+                    </div>
+                  </motion.div>
                 </motion.div>
-              </motion.div>
-            ))}
+              );
+            })}
           </div>
 
           <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[110px] bg-gradient-to-t from-[#f3faf6] from-10% to-[#f3faf6]/0" />

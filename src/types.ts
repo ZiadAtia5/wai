@@ -5,6 +5,7 @@ export type View =
   | "public:courses"
   | "public:course-detail"
   | "public:teachers"
+  | "teacher:application"
   | "teacher:platform"
   | "dashboard";
 
