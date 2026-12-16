@@ -281,6 +281,9 @@ export default function TeacherApplicationPage({
   onClose,
 }: Props) {
   const reduce = !!useReducedMotion();
+  const instantOnMobile =
+    typeof window !== "undefined" &&
+    window.matchMedia("(max-width: 639px)").matches;
   const titleId = useId();
   const bodyRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -451,11 +454,11 @@ export default function TeacherApplicationPage({
           <motion.div
             aria-hidden="true"
             onClick={close}
-            initial={reduce ? false : { opacity: 0 }}
+            initial={reduce || instantOnMobile ? false : { opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={reduce ? undefined : { opacity: 0 }}
-            transition={{ duration: reduce ? 0 : 0.2, ease: EASE }}
-            className="absolute inset-0 bg-nuwa-deep/45 backdrop-blur-[1px]"
+            transition={{ duration: reduce || instantOnMobile ? 0 : 0.08, ease: "easeOut" }}
+            className="absolute inset-0 bg-nuwa-deep/40"
           />
 
           {/* اللوحة */}
@@ -466,14 +469,14 @@ export default function TeacherApplicationPage({
             aria-labelledby={titleId}
             tabIndex={-1}
             dir="rtl"
-            initial={reduce ? false : { opacity: 0, y: 10, scale: 0.99 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={reduce ? undefined : { opacity: 0, y: 6, scale: 0.995 }}
-            transition={{ duration: reduce ? 0 : 0.24, ease: EASE }}
+            initial={reduce || instantOnMobile ? false : { opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={reduce ? undefined : { opacity: 0, y: 4 }}
+            transition={{ duration: reduce || instantOnMobile ? 0 : 0.12, ease: [0.22, 1, 0.36, 1] }}
             className="relative flex h-[100dvh] max-h-[100dvh] w-full max-w-none flex-col overflow-hidden rounded-none bg-white text-nuwa-deep shadow-[0_40px_80px_-24px_rgba(10,51,33,.55)] outline-none sm:h-auto sm:max-h-[94dvh] sm:max-w-4xl sm:rounded-[28px]"
           >
             {/* ── الرأس (غامق) ── */}
-            <header className="relative isolate shrink-0 overflow-hidden bg-nuwa-deep px-5 pb-5 pt-5 text-white sm:px-8 sm:pt-6">
+            <header className="relative isolate shrink-0 overflow-hidden bg-nuwa-deep px-4 pb-2 pt-2 text-white sm:px-8 sm:pb-5 sm:pt-6">
               <div
                 aria-hidden="true"
                 className="pointer-events-none absolute inset-0 [background-image:linear-gradient(rgba(255,255,255,.06)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.06)_1px,transparent_1px)] [background-size:40px_40px] [mask-image:radial-gradient(ellipse_80%_90%_at_80%_0%,#000_20%,transparent_75%)]"
@@ -483,10 +486,11 @@ export default function TeacherApplicationPage({
                 className="pointer-events-none absolute -left-20 -top-24 size-72 bg-[radial-gradient(closest-side,rgba(52,199,120,.3),rgba(52,199,120,0))]"
               />
 
-              <div className="relative flex items-start justify-between gap-4">
-                <div className="flex items-center gap-3.5">
-                  <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-white/10 text-[#7be0a4] ring-1 ring-white/15">
-                    <GraduationCap size={22} aria-hidden="true" />
+              <div className="relative flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 sm:gap-3.5">
+                  <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-white/10 text-[#7be0a4] ring-1 ring-white/15 sm:size-12 sm:rounded-2xl">
+                    <GraduationCap size={19} className="sm:hidden" aria-hidden="true" />
+                    <GraduationCap size={22} className="hidden sm:block" aria-hidden="true" />
                   </span>
                   <div>
                     <p className="text-xs font-bold text-[#7be0a4]">
@@ -494,7 +498,7 @@ export default function TeacherApplicationPage({
                     </p>
                     <h2
                       id={titleId}
-                      className="mt-0.5 text-xl font-extrabold sm:text-2xl"
+                      className="mt-0.5 text-lg font-extrabold sm:text-2xl"
                     >
                       انضم إلى فريق المعلمين
                     </h2>
@@ -504,15 +508,15 @@ export default function TeacherApplicationPage({
                   type="button"
                   onClick={close}
                   aria-label="إغلاق"
-                  className="grid size-10 shrink-0 place-items-center rounded-xl bg-white/10 text-white/80 transition-colors hover:bg-white/20 hover:text-white"
+                  className="grid size-9 shrink-0 place-items-center rounded-xl bg-white/10 text-white/80 transition-colors hover:bg-white/20 hover:text-white sm:size-10"
                 >
                   <X size={18} aria-hidden="true" />
                 </button>
               </div>
 
               {!submitted && (
-                <div className="relative mt-5">
-                  <div className="mb-4 flex justify-between text-xs font-semibold text-white/70">
+                <div className="relative mt-2 sm:mt-5">
+                  <div className="mb-2 flex justify-between text-[11px] font-semibold text-white/70 sm:mb-4 sm:text-xs">
                     <span>الخطوة {step + 1} من 4</span>
                     <span className="tabular-nums text-[#7be0a4]">
                       {progress}%
@@ -567,7 +571,7 @@ export default function TeacherApplicationPage({
                         </li>
                       ))}
                     </ol>
-                    <p className="mt-3 text-center text-sm font-bold sm:hidden">
+                    <p className="mt-1 text-center text-sm font-bold sm:hidden">
                       {steps[step]}
                     </p>
                   </div>
@@ -578,7 +582,7 @@ export default function TeacherApplicationPage({
             {/* ── المحتوى (تمرير داخلي) ── */}
             <div
               ref={bodyRef}
-              className="min-h-0 flex-1 overflow-y-auto bg-[#eaf4ee] px-4 py-5 sm:px-8 sm:py-6"
+              className="min-h-0 flex-1 overflow-y-auto bg-[#eaf4ee] px-3 py-4 sm:px-8 sm:py-6"
             >
               {submitted ? (
                 <div className="mx-auto max-w-md rounded-2xl border border-nuwa-deep/10 bg-white px-6 py-10 text-center shadow-[0_8px_20px_-14px_rgba(10,51,33,.25)]">

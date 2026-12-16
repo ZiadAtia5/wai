@@ -43,7 +43,7 @@ const PublicTeachersPage = lazy(() => import("./pages/PublicTeachersPage"))
 const TeacherPlatformPage = lazy(() => import("./pages/TeacherPlatformPage"))
 
 const DashboardPage = lazy(() => import("./pages/DashboardPage"))
-const TeacherApplicationPage = lazy(() => import("./pages/TeacherApplicationPage"))
+import TeacherApplicationPage from "./pages/TeacherApplicationPage"
 
 function PublicPageFallback({
   kind = "course",
@@ -242,9 +242,11 @@ function AppLayout() {
 
   useLayoutEffect(() => {
     if (location.pathname === "/register" || location.pathname === "/login") {
-      window.scrollTo({ top: 0, left: 0, behavior: "auto" })
+      document.documentElement.scrollTop = 0
+      document.body.scrollTop = 0
+      window.scrollTo({ top: 0, left: 0, behavior: "instant" })
     }
-  }, [location.pathname])
+  }, [location.key, location.pathname])
 
   const route = useMemo(
     () => routeFromPath(pageLocation.pathname),
@@ -355,15 +357,16 @@ function AppLayout() {
             onExitComplete={() =>
               window.scrollTo({
                 top: 0,
-
+                left: 0,
                 behavior:
-                  view === "login" ||
-                  view === "register" ||
-                  view === "public:courses" ||
-                  view === "public:teachers" ||
-                  view === "public:course-detail"
-                    ? "auto"
-                    : "smooth",
+                  window.location.pathname === "/login" ||
+                  window.location.pathname === "/register"
+                    ? "instant"
+                    : view === "public:courses" ||
+                        view === "public:teachers" ||
+                        view === "public:course-detail"
+                      ? "instant"
+                      : "smooth",
               })
             }
           >
@@ -372,6 +375,8 @@ function AppLayout() {
               direction={direction}
               animatePage={
                 view !== "dashboard" &&
+                view !== "login" &&
+                view !== "register" &&
                 view !== "public:courses" &&
                 view !== "public:teachers" &&
                 view !== "public:course-detail"
