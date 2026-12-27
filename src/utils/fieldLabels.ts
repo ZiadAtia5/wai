@@ -1,0 +1,120 @@
+/**
+ * Arabic labels for the property names the API returns. Every list that shows
+ * a record generically (student details, teacher statistics, course and
+ * teacher details, notifications) looks its keys up here, so nobody sees a raw
+ * camelCase key where a label belongs.
+ */
+export const fieldLabels: Record<string, string> = {
+  id: "المعرف",
+  title: "العنوان",
+  name: "الاسم",
+  fullName: "الاسم الكامل",
+  firstName: "الاسم الأول",
+  secondName: "الاسم الثاني",
+  thirdName: "الاسم الثالث",
+  lastName: "اسم العائلة",
+  email: "البريد الإلكتروني",
+  phoneNumber: "رقم الهاتف",
+  parentPhoneNumber: "هاتف ولي الأمر",
+  studentNumber: "كود الطالب",
+  isApproved: "حالة الاعتماد",
+  lessonsCount: "عدد الدروس",
+  totalLessons: "عدد الدروس",
+  studentName: "اسم الطالب",
+  teacherName: "اسم المعلم",
+  description: "الوصف",
+  isRead: "حالة القراءة",
+  message: "الرسالة",
+
+  academicYear: "العام الأكاديمي",
+  academicYears: "الأعوام الأكاديمية",
+  answers: "الإجابات",
+  arabicName: "الاسم العربي",
+  bio: "نبذة تعريفية",
+  completedAt: "تاريخ الإكمال",
+  completedLessons: "الدروس المكتملة",
+  completionsCount: "عدد الإكمالات",
+  confirmNewPassword: "تأكيد كلمة المرور الجديدة",
+  confirmPassword: "تأكيد كلمة المرور",
+  courseId: "معرف الدورة",
+  courseTitle: "عنوان الدورة",
+  coursesCount: "عدد الدورات",
+  createdAt: "تاريخ الإنشاء",
+  createdOn: "تاريخ الإنشاء",
+  date: "التاريخ",
+  detail: "التفاصيل",
+  enrolledAt: "تاريخ الالتحاق",
+  enrollmentId: "معرف الالتحاق",
+  enrollmentsCount: "عدد الالتحاقات",
+  expiresAt: "تاريخ الانتهاء",
+  hasQuiz: "يوجد اختبار",
+  isActive: "نشط",
+  isCompleted: "مكتمل",
+  isCorrect: "إجابة صحيحة",
+  isPublished: "منشور",
+  items: "العناصر",
+  lastPosition: "آخر موضع مشاهدة",
+  lastWatchedAt: "آخر مشاهدة",
+  lessonId: "معرف الدرس",
+  lessons: "الدروس",
+  maxAttempts: "عدد المحاولات المسموحة",
+  moduleId: "معرف الوحدة",
+  modules: "الوحدات",
+  modulesCount: "عدد الوحدات",
+  newPassword: "كلمة المرور الجديدة",
+  options: "الخيارات",
+  order: "الترتيب",
+  page: "الصفحة",
+  pageSize: "عدد العناصر في الصفحة",
+  passed: "ناجح",
+  percentage: "النسبة المئوية",
+  points: "النقاط",
+  price: "السعر",
+  progressPercentage: "نسبة التقدم",
+  publishedAt: "تاريخ النشر",
+  questionId: "معرف السؤال",
+  questions: "الأسئلة",
+  quizId: "معرف الاختبار",
+  readAt: "تاريخ القراءة",
+  resources: "الموارد",
+  role: "الدور",
+  score: "الدرجة",
+  sender: "المرسل",
+  specialization: "التخصص",
+  startedAt: "تاريخ البدء",
+  status: "الحالة",
+  studentId: "معرف الطالب",
+  studentsCount: "عدد الطلاب",
+  subject: "المادة",
+  subjectId: "معرف المادة",
+  subjectName: "اسم المادة",
+  submittedAt: "تاريخ الإرسال",
+  teacherId: "معرف المعلم",
+  text: "النص",
+  totalCourses: "إجمالي الدورات",
+  totalCount: "العدد الكلي",
+  totalEnrollments: "إجمالي الالتحاقات",
+  totalPages: "عدد الصفحات",
+  totalPoints: "إجمالي النقاط",
+  totalStudents: "إجمالي الطلاب",
+  totalTeachers: "إجمالي المعلمين",
+  type: "النوع",
+  unread: "غير مقروء",
+  updatedAt: "تاريخ التحديث",
+  userId: "معرف المستخدم",
+  value: "القيمة",
+}
+
+/**
+ * The Arabic label of an API property. A name this map does not know is
+ * returned as separate words rather than as a camelCase key.
+ */
+export function fieldLabel(key: string): string {
+  const known = fieldLabels[key]
+  if (known) return known
+
+  return key
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/[_-]+/g, " ")
+    .trim()
+}

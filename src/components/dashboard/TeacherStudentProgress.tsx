@@ -21,7 +21,7 @@ import StudentDetailDialog from "./StudentDetailDialog"
 
 import { AnimatedBar, AnimatedNumber } from "./DashboardMotion"
 
-import { countLabel, nounForms } from "../../utils/format"
+import { countLabel, nounForms, partOfLabel } from "../../utils/format"
 
 import { useApiQuery } from "../../hooks/useApiQuery"
 
@@ -820,8 +820,7 @@ export default function TeacherStudentProgress() {
                                             enrollment.totalLessons !==
                                               null && (
                                               <p className="mt-1 text-[11px] text-ink-muted">
-                                                {enrollment.completedLessons} من{" "}
-                                                {enrollment.totalLessons} دروس
+                                                {partOfLabel(enrollment.completedLessons, enrollment.totalLessons, nounForms.lesson)}
                                               </p>
                                             )}
                                         </div>

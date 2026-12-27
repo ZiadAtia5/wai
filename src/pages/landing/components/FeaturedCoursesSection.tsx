@@ -31,6 +31,7 @@ import CourseTeacherAvatar from "../../../components/CourseTeacherAvatar";
 import ApiQueryState from "../../../components/ApiQueryState";
 
 import type { NavigateFn } from "../../../types";
+import { Link } from "react-router-dom";
 
 import type { LandingCatalogSummary } from "../types";
 
@@ -45,6 +46,8 @@ import {
   enrollmentStatus,
   type CourseEnrollmentStatus,
 } from "../../../utils/courseEnrollments";
+
+import { fetchAllPages } from "../../../utils/pagination";
 
 const COURSES_PER_PAGE = 3;
 
@@ -134,14 +137,18 @@ export default function FeaturedCoursesSection({
     setEnrollmentsChecked(false);
     setEnrollmentCheckFailed(false);
 
-    studentsApi
-      .enrollments({ page: 1, pageSize: 100 })
-      .then((response) => {
+    // The API caps pageSize at 50 and falls back to 10 above that, so the whole set is read page by page.
+    fetchAllPages(
+      (query) => studentsApi.enrollments(query),
+      {},
+      enrollmentRecords,
+    )
+      .then((enrollments) => {
         if (!active) return;
 
         const statuses = new Map<string, CourseEnrollmentStatus>();
 
-        for (const enrollment of enrollmentRecords(response)) {
+        for (const enrollment of enrollments) {
           const courseId = enrollmentCourseId(enrollment);
           if (courseId) statuses.set(courseId, enrollmentStatus(enrollment));
         }
@@ -438,21 +445,18 @@ export default function FeaturedCoursesSection({
                           </div>
                         </div>
                         {isApproved ? (
-                          <button
-                            type="button"
-                            disabled={courseId == null}
-                            onClick={() => {
-                              if (courseId != null) {
-                                navigate("public:course-detail", {
-                                  courseId: courseIdString,
-                                });
-                              }
+                          <Link
+                            to={`/courses/${encodeURIComponent(courseIdString)}`}
+                            aria-disabled={courseId == null}
+                            style={courseId == null ? { pointerEvents: "none", opacity: 0.5 } : undefined}
+                            onClick={(event) => {
+                              if (courseId == null) event.preventDefault()
                             }}
                             className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-nuwa-base px-4 py-2.5 text-sm font-bold text-white shadow-sm shadow-nuwa-base/15 transition hover:-translate-y-0.5 hover:bg-nuwa-deep focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nuwa-bright focus-visible:ring-offset-2 disabled:cursor-default disabled:opacity-60"
                           >
                             <BookOpen size={16} aria-hidden="true" />
                             متابعة التقدم
-                          </button>
+                          </Link>
                         ) : (
                           <div className="grid gap-2 sm:grid-cols-2">
                             <button
@@ -496,21 +500,18 @@ export default function FeaturedCoursesSection({
                                     ? "طلبك قيد المراجعة"
                                     : "طلب الالتحاق بالدورة"}
                             </button>
-                            <button
-                              type="button"
-                              disabled={courseId == null}
-                              onClick={() => {
-                                if (courseId != null) {
-                                  navigate("public:course-detail", {
-                                    courseId: courseIdString,
-                                  });
-                                }
+                            <Link
+                              to={`/courses/${encodeURIComponent(courseIdString)}`}
+                              aria-disabled={courseId == null}
+                              style={courseId == null ? { pointerEvents: "none", opacity: 0.5 } : undefined}
+                              onClick={(event) => {
+                                if (courseId == null) event.preventDefault()
                               }}
                               className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-nuwa-soft px-3 py-2.5 text-xs font-bold text-nuwa-deep transition-[transform,background-color,color] duration-300 ease-out hover:bg-nuwa-base hover:text-white hover:shadow-md hover:shadow-emerald-900/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-200 disabled:cursor-default"
                             >
                               التفاصيل
                               <ArrowLeft size={13} aria-hidden="true" />
-                            </button>
+                            </Link>
                           </div>
                         )}
                       </div>

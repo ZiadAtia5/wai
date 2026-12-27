@@ -27,7 +27,7 @@ import {
 } from "framer-motion";
 import { Skeleton } from "../../../components/Skeleton";
 
-import { countLabel, nounForms } from "../../../utils/format";
+import { countLabel, nounForms, describedCount } from "../../../utils/format";
 import { getAuthToken } from "../../../api/client";
 
 import type { NavigateFn } from "../../../types";
@@ -751,7 +751,12 @@ export default function LandingHeroSection({
                         {countLabel(data.teacherCount, nounForms.teacher)}
                       </b>
                       <span aria-hidden="true">·</span>
-                      {`${countLabel(data.courseCount, nounForms.course)} تعليمية`}
+                      {describedCount(data.courseCount, nounForms.course, {
+                        one: "تعليمية",
+                        two: "تعليميتان",
+                        few: "تعليمية",
+                        many: "تعليمية",
+                      })}
                     </>
                   ) : (
                     <>

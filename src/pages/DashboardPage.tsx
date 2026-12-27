@@ -47,7 +47,7 @@ import AdminTeacherApplications from "../components/dashboard/AdminTeacherApplic
 
 import { academicYearLabel } from "../hooks/useAcademicYears"
 
-import { formatDate } from "../utils/format"
+import { formatDate, describedCount, nounForms } from "../utils/format"
 
 import { enrollmentStatus } from "../utils/courseEnrollments"
 
@@ -65,6 +65,7 @@ import {
 import ApiQueryState from "../components/ApiQueryState"
 
 import { useConfirmation } from "../components/ConfirmationProvider"
+import { useDialogFocus } from "../hooks/useDialogFocus";
 
 import NuwaLogo from "../components/NuwaLogo"
 
@@ -120,6 +121,7 @@ import StudentDetailsCard, {
   FormattedCardValue,
   formatValue,
 } from "../components/dashboard/StudentDetailsCard"
+import { fieldLabel } from "../utils/fieldLabels";
 
 import type { NavigateFn } from "../types"
 
@@ -723,6 +725,8 @@ const notificationSectionByType: Record<
 
   "student-approval": { admin: "pending" },
 
+  "teacher-application": { admin: "teacher-applications" },
+
   "enrollment-request": { admin: "enrollments", teacher: "enrollments" },
 
   "enrollment-decided": {
@@ -921,7 +925,7 @@ function getAdminMetrics(data: unknown) {
               ? "طلبات الالتحاق"
               : /subject/.test(statKey)
                 ? "المواد الدراسية"
-                : `${parent ? `${parent} · ` : ""}${fieldLabels[key] ?? key}`
+                : `${parent ? `${parent} · ` : ""}${fieldLabel(key)}`
 
     const Icon = isPending
       ? ClipboardList
@@ -1636,25 +1640,31 @@ export default function DashboardPage({
       window.removeEventListener("eduhub:profile-image-updated", updateImage)
   }, [])
 
+  const sidebarRef = useRef<HTMLElement>(null)
+  const [desktopNav, setDesktopNav] = useState(
+    () =>
+      typeof window !== "undefined" &&
+      window.matchMedia("(min-width: 1024px)").matches,
+  )
+
+  // The sidebar is a permanent column on wide screens and a drawer on narrow ones,
+  // so it only behaves like a dialog where it can be opened.
   useEffect(() => {
-    if (!mobileNavOpen) return
+    const desktop = window.matchMedia("(min-width: 1024px)")
 
-    const previousOverflow = document.body.style.overflow
+    const update = (event: MediaQueryListEvent) => {
+      setDesktopNav(event.matches)
 
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setMobileNavOpen(false)
+      if (event.matches) setMobileNavOpen(false)
     }
 
-    document.body.style.overflow = "hidden"
+    setDesktopNav(desktop.matches)
+    desktop.addEventListener("change", update)
 
-    window.addEventListener("keydown", closeOnEscape)
+    return () => desktop.removeEventListener("change", update)
+  }, [])
 
-    return () => {
-      document.body.style.overflow = previousOverflow
-
-      window.removeEventListener("keydown", closeOnEscape)
-    }
-  }, [mobileNavOpen])
+  useDialogFocus(sidebarRef, mobileNavOpen, () => setMobileNavOpen(false))
 
   const responseData = unwrapApiResponse(data)
 
@@ -2653,13 +2663,19 @@ export default function DashboardPage({
           <button
             type="button"
             aria-label="إغلاق القائمة"
+            data-dialog-backdrop="true"
             onClick={() => setMobileNavOpen(false)}
             className="fixed inset-0 z-40 bg-neutral-950/45 backdrop-blur-[2px] lg:hidden"
           />
         )}
         <aside
+          ref={sidebarRef}
           id="dashboard-sidebar"
+          role={mobileNavOpen ? "dialog" : undefined}
+          aria-modal={mobileNavOpen ? "true" : undefined}
           aria-label="القائمة الرئيسية"
+          tabIndex={-1}
+          inert={!desktopNav && !mobileNavOpen}
           className={`fixed inset-y-3 right-3 left-auto z-50 h-[calc(100dvh-1.5rem)] w-[min(86vw,320px)] overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden rounded-2xl border border-stroke bg-white p-4 shadow-nuwa-md transition-transform duration-200 lg:fixed lg:inset-y-4 lg:right-4 lg:left-auto lg:top-4 lg:z-20 lg:h-[calc(100dvh-2rem)] lg:w-[280px] lg:border lg:border-stroke lg:shadow-nuwa-md lg:translate-x-0 ${
             mobileNavOpen
               ? "translate-x-0"
@@ -2787,7 +2803,12 @@ export default function DashboardPage({
                       {item.key === "notifications" &&
                         unreadNotifications > 0 && (
                           <span
-                            aria-label={`${unreadNotifications} إشعار غير مقروء`}
+                            aria-label={describedCount(unreadNotifications, nounForms.notification, {
+                              one: "غير مقروء",
+                              two: "غير مقروءان",
+                              few: "غير مقروءة",
+                              many: "غير مقروء",
+                            })}
                             className="absolute -right-3 -top-2 grid min-h-4 min-w-4 place-items-center rounded-full border-2 border-white bg-red-600 px-1 text-[9px] font-bold leading-none text-white shadow-sm"
                           >
                             {unreadNotifications > 99
@@ -4098,7 +4119,7 @@ export default function DashboardPage({
                                             className="min-w-0 rounded-xl border border-stroke/70 bg-white/80 px-3 py-2"
                                           >
                                             <dt className="text-[11px] font-medium text-ink-muted">
-                                              {fieldLabels[key] ?? key}
+                                              {fieldLabel(key)}
                                             </dt>
                                             <dd className="mt-0.5 break-words text-xs font-semibold text-ink">
                                               <FormattedCardValue
@@ -4629,7 +4650,7 @@ export default function DashboardPage({
                           className="min-w-0 rounded-xl border border-stroke/70 bg-white px-3 py-2.5"
                         >
                           <dt className="text-[11px] font-medium text-ink-muted">
-                            {fieldLabels[key] ?? key}
+                            {fieldLabel(key)}
                           </dt>
                           <dd className="mt-1 break-words text-xs font-semibold text-ink">
                             <FormattedCardValue field={key} value={value} />

@@ -766,8 +766,7 @@ export default function CourseDetailsPage({
       try {
         const enrollmentResponse = await studentsApi.enrollments({
           page: 1,
-
-          pageSize: 100,
+          pageSize: 50, // backend caps pageSize at 50 (larger values are reset to 10)
         })
 
         if (!active()) return
@@ -1261,7 +1260,7 @@ export default function CourseDetailsPage({
                                 ? "مقفولة"
                                 : completed
                                   ? "مكتملة"
-                                  : `${lessons.length} دروس`}
+                                  : countLabel(lessons.length, nounForms.lesson)}
                             </span>
                           </summary>
                           {locked ? (

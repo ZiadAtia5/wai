@@ -67,6 +67,8 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
           transform: "translateX(-50%)",
         }}
         toastOptions={{
+        success: { style: { background: "#0b3b25", color: "#f1f7f3" } },
+        error: { style: { background: "#7f1d1d", color: "#ffffff" } },
           duration: 3500,
           className: "app-toast",
           style: {

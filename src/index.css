@@ -29,6 +29,63 @@
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
 
   /* Radius scale */
+  /* Palette alignment: Tailwind palette colours still used by older components resolve to the Nuwa brand / status
+     tokens, so every green, warning and danger surface in the product comes from one scale. */
+  --color-emerald-50: #f1f7f3;
+  --color-emerald-100: #e2f1e8;
+  --color-emerald-200: #bfe0cc;
+  --color-emerald-300: #93cdac;
+  --color-emerald-400: #6dbd92;
+  --color-emerald-500: #42a879;
+  --color-emerald-600: #2a8a5c;
+  --color-emerald-700: #176b43;
+  --color-emerald-800: #125635;
+  --color-emerald-900: #0e4328;
+  --color-emerald-950: #0b3b25;
+  --color-teal-50: #f1f7f3;
+  --color-teal-100: #e2f1e8;
+  --color-teal-200: #bfe0cc;
+  --color-teal-300: #93cdac;
+  --color-teal-400: #6dbd92;
+  --color-teal-500: #42a879;
+  --color-teal-600: #2a8a5c;
+  --color-teal-700: #176b43;
+  --color-teal-800: #125635;
+  --color-teal-900: #0e4328;
+  --color-teal-950: #0b3b25;
+  --color-amber-50: #fdf6e7;
+  --color-amber-100: #fbeccb;
+  --color-amber-200: #f3d795;
+  --color-amber-300: #ecc35e;
+  --color-amber-400: #e3ab32;
+  --color-amber-500: #c98214;
+  --color-amber-600: #a96a10;
+  --color-amber-700: #87540d;
+  --color-amber-800: #6b430b;
+  --color-amber-900: #543609;
+  --color-amber-950: #332005;
+  --color-red-50: #fdf0f0;
+  --color-red-100: #fbe3e3;
+  --color-red-200: #f3c8c8;
+  --color-red-300: #eaa8a8;
+  --color-red-400: #e08a8a;
+  --color-red-500: #d56060;
+  --color-red-600: #c74343;
+  --color-red-700: #a83838;
+  --color-red-800: #8a2e2e;
+  --color-red-900: #6e2525;
+  --color-red-950: #4a1818;
+  --color-rose-50: #fdf0f0;
+  --color-rose-100: #fbe3e3;
+  --color-rose-200: #f3c8c8;
+  --color-rose-300: #eaa8a8;
+  --color-rose-400: #e08a8a;
+  --color-rose-500: #d56060;
+  --color-rose-600: #c74343;
+  --color-rose-700: #a83838;
+  --color-rose-800: #8a2e2e;
+  --color-rose-900: #6e2525;
+  --color-rose-950: #4a1818;
   --radius-xs: 4px;
   --radius-sm: 6px;
   --radius-md: 10px;
@@ -744,5 +801,49 @@ h1:focus-visible {
   .dashboard-shell main section,
   .dashboard-shell main article {
     transition: none;
+  }
+}
+
+
+@layer base {
+  /* Touch devices: interactive controls never shrink below a comfortable tap target. */
+  @media (pointer: coarse) {
+    button:not(:disabled),
+    [role="button"]:not([aria-disabled="true"]),
+    summary {
+      min-height: 40px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+
+@layer base {
+  /* Touch devices: interactive controls never shrink below a comfortable tap target. */
+  @media (pointer: coarse) {
+    button:not(:disabled),
+    [role="button"]:not([aria-disabled="true"]),
+    summary {
+      min-height: 40px;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
   }
 }

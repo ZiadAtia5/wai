@@ -37,6 +37,7 @@ import {
 } from "lucide-react";
 import { authApi } from "../api/endpoints";
 import { ApiError } from "../api/client";
+import { useDialogFocus } from "../hooks/useDialogFocus";
 
 const EASE: [number, number, number, number] = [0.2, 0.7, 0.2, 1];
 
@@ -158,6 +159,24 @@ function message(cause: unknown) {
   return cause instanceof ApiError
     ? cause.message
     : "تعذر الاتصال بالخادم. تحقق من اتصالك وحاول مرة أخرى.";
+}
+
+/** The API reports the status of an application as a word; the applicant reads it in Arabic. */
+const applicationStatusLabels: Record<string, string> = {
+  pending: "بانتظار المراجعة",
+  under_review: "قيد المراجعة",
+  changes_requested: "مطلوب استكمال بيانات",
+  approved: "تمت الموافقة",
+  rejected: "مرفوض",
+};
+
+function applicationStatusText(status: unknown) {
+  const word = String(status ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, "_");
+
+  return applicationStatusLabels[word] ?? "غير محدد";
 }
 
 /* ───────── أنماط مشتركة ───────── */
@@ -310,22 +329,8 @@ export default function TeacherApplicationPage({
   const [statusEmail, setStatusEmail] = useState("");
   const [status, setStatus] = useState<Record<string, unknown> | null>(null);
 
-  /* قفل تمرير الصفحة الخلفية + Escape + تركيز */
-  useEffect(() => {
-    if (!open) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") close();
-    };
-    window.addEventListener("keydown", onKey);
-    panelRef.current?.focus();
-    return () => {
-      document.body.style.overflow = prev;
-      window.removeEventListener("keydown", onKey);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  /* قفل تمرير الصفحة الخلفية + Escape + تركيز داخل اللوحة */
+  useDialogFocus(panelRef, open, close);
 
   /* العودة لأعلى عند تغيير الخطوة */
   useEffect(() => {
@@ -395,6 +400,7 @@ export default function TeacherApplicationPage({
     }
     setBusy(true);
     setError("");
+    setStatus(null);
     try {
       const result = await authApi.teacherApplicationStatus(statusEmail);
       setStatus(
@@ -453,6 +459,7 @@ export default function TeacherApplicationPage({
           {/* الخلفية */}
           <motion.div
             aria-hidden="true"
+            data-dialog-backdrop="true"
             onClick={close}
             initial={reduce || instantOnMobile ? false : { opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -1018,7 +1025,7 @@ export default function TeacherApplicationPage({
 
                 {status && (
                   <div className="mt-4 rounded-xl bg-[#e3f4ea] p-4 text-sm">
-                    <b>حالة الطلب:</b> {String(status.status ?? "غير محدد")}
+                    <b>حالة الطلب:</b> {applicationStatusText(status.status)}
                     {Boolean(status.note) && (
                       <p className="mt-2">
                         ملاحظة الإدارة: {String(status.note)}

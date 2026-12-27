@@ -1,8 +1,10 @@
-import { useEffect, type ReactNode } from "react"
+import { type ReactNode, useRef } from "react"
 
 import { createPortal } from "react-dom"
 
 import { Bell, CheckCircle2, Clock3, Trash2, X } from "lucide-react"
+
+import { useDialogFocus } from "../../hooks/useDialogFocus";
 
 export default function NotificationDialog({
   title,
@@ -25,20 +27,11 @@ export default function NotificationDialog({
   onDelete: () => void
   children?: ReactNode
 }) {
-  useEffect(() => {
-    const previousOverflow = document.body.style.overflow
-    document.body.style.overflow = "hidden"
+  const dialogRef = useRef<HTMLElement>(null)
+  const closeButtonRef = useRef<HTMLButtonElement>(null)
 
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose()
-    }
-
-    window.addEventListener("keydown", handleKeyDown)
-    return () => {
-      document.body.style.overflow = previousOverflow
-      window.removeEventListener("keydown", handleKeyDown)
-    }
-  }, [onClose])
+  // Mounted only while it is open: focus moves in, Tab stays inside, Escape closes.
+  useDialogFocus(dialogRef, true, onClose, closeButtonRef)
 
   return createPortal(
     <div
@@ -48,6 +41,8 @@ export default function NotificationDialog({
       }}
     >
       <section
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby="notification-dialog-title"
@@ -78,6 +73,7 @@ export default function NotificationDialog({
             <p className="mt-1 text-xs text-ink-muted">من {sender}</p>
           </div>
           <button
+            ref={closeButtonRef}
             type="button"
             onClick={onClose}
             aria-label="إغلاق الإشعار"

@@ -1,104 +1,9 @@
 import type { AcademicYearResponse } from "../../api/catalog"
+import { fieldLabel, fieldLabels } from "../../utils/fieldLabels"
 
-// قاموس لترجمة مفاتيح الـ API إلى العربية تلقائياً
+export { fieldLabels }
 
-export const fieldLabels: Record<string, string> = {
-  id: "المعرف",
-
-  title: "العنوان",
-
-  name: "الاسم",
-
-  fullName: "الاسم الكامل",
-
-  firstName: "الاسم الأول",
-
-  secondName: "الاسم الثاني",
-
-  thirdName: "الاسم الثالث",
-
-  lastName: "اسم العائلة",
-
-  email: "البريد الإلكتروني",
-
-  phoneNumber: "رقم الهاتف",
-
-  parentPhoneNumber: "هاتف ولي الأمر",
-
-  studentNumber: "كود الطالب",
-
-  isApproved: "حالة الاعتماد",
-
-  registeredByTeacherName: "المعلم الذي استخدم الطالب كوده",
-
-  teacherCode: "كود المعلم",
-
-  teacherCodeUsed: "كود المعلم المستخدم",
-
-  registrationCode: "كود التسجيل",
-
-  referralCode: "كود الإحالة",
-
-  academicYear: "الصف الدراسي",
-
-  role: "الدور",
-
-  status: "الحالة",
-
-  createdAt: "تاريخ الإنشاء",
-
-  updatedAt: "تاريخ التحديث",
-
-  price: "السعر",
-
-  courseName: "اسم الدورة",
-
-  courseCount: "عدد الكورسات",
-
-  coursesCount: "عدد الكورسات",
-
-  totalCourses: "عدد الكورسات",
-
-  studentCount: "عدد الطلاب",
-
-  studentsCount: "عدد الطلاب",
-
-  totalStudents: "عدد الطلاب",
-
-  pendingRequests: "طلبات قيد الانتظار",
-
-  pendingRequestsCount: "طلبات قيد الانتظار",
-
-  enrollmentCount: "عدد الاشتراكات",
-
-  enrollmentsCount: "عدد الاشتراكات",
-
-  totalEnrollments: "عدد الاشتراكات",
-
-  completionsCount: "الدورات المكتملة",
-
-  completionCount: "الدورات المكتملة",
-
-  completedCourses: "الدورات المكتملة",
-
-  totalCompletions: "الدورات المكتملة",
-
-  lessonCount: "عدد الدروس",
-
-  lessonsCount: "عدد الدروس",
-
-  totalLessons: "عدد الدروس",
-
-  studentName: "اسم الطالب",
-
-  teacherName: "اسم المعلم",
-
-  description: "الوصف",
-
-  isRead: "حالة القراءة",
-
-  message: "الرسالة",
-}
+// القاموس نفسه في utils/fieldLabels حتى تستخدمه كل القوائم
 
 function studentDetailFields(record: Record<string, unknown>) {
   return Object.entries(record).filter(
@@ -152,7 +57,7 @@ export default function StudentDetailsCard({
           return (
             <div key={key} className="rounded-lg bg-white p-3">
               <dt className="text-xs font-semibold text-ink-muted">
-                {fieldLabels[key] ?? key}
+                {fieldLabel(key)}
               </dt>
               <dd className="mt-1 break-words text-sm text-ink">
                 <FormattedCardValue field={key} value={shownValue} />

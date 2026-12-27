@@ -15,6 +15,7 @@ import { ApiError, getAuthToken, resolveApiImageUrl } from "../../api/client"
 import { coursesApi, studentsApi, teachersApi } from "../../api/endpoints"
 
 import { useConfirmation } from "../ConfirmationProvider"
+import { useDialogFocus } from "../../hooks/useDialogFocus";
 
 import {
   enrollmentStatus,
@@ -513,17 +514,10 @@ export default function CourseEnrollmentContactDialog({
     }
   }, [course, onEnrollmentCancelled, onEnrollmentRequested])
 
-  useEffect(() => {
-    if (!course) return
+  const dialogRef = useRef<HTMLElement>(null)
 
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose()
-    }
-
-    window.addEventListener("keydown", handleKeyDown)
-
-    return () => window.removeEventListener("keydown", handleKeyDown)
-  }, [course, onClose])
+  // Focus moves in with the dialog, Tab stays inside it and Escape closes it.
+  useDialogFocus(dialogRef, course != null, onClose)
 
   const courseId = course?.id ?? course?.courseId
 
@@ -783,6 +777,8 @@ export default function CourseEnrollmentContactDialog({
           transition={{ duration: 0.18 }}
         >
           <motion.section
+            ref={dialogRef}
+            tabIndex={-1}
             role="dialog"
             aria-modal="true"
             aria-labelledby="course-contact-title"

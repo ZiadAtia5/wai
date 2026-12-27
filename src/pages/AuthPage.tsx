@@ -387,7 +387,9 @@ export default function AuthPage({
 
       const accountNeedsActivation =
         isLogin &&
-        ((error instanceof ApiError && error.status === 403) ||
+        ((error instanceof ApiError &&
+          error.status === 403 &&
+          !/تعطيل|معطّل|تعطل|disabled|suspended/i.test(loginErrorMessage)) ||
           /pending|not active|inactive|not approved|unapproved|activation|awaiting approval|غير مفعل|غير مفعّل|بانتظار التفعيل|قيد الموافقة|لم يتم تفعيل|لم يعتمد/.test(
             loginErrorMessage,
           ))

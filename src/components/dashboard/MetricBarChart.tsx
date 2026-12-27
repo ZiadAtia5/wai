@@ -107,8 +107,9 @@ function Chart({
   unit = "",
 }: MetricBarChartProps) {
   const ref = useRef<HTMLDivElement>(null);
-  // بيبدأ لما أغلب الأعمدة تبان على الشاشة، مش أول ما طرف الكارت يظهر
-  const inView = useInView(ref, { once: true, amount: 0.85 });
+  // كارت النسبة جنب الأعمدة على الشاشات الكبيرة وتحته على الموبايل، فالشارت بيبدأ لما
+  // جزء واضح منه يبان، عشان الرقم اللي بيقراه المستخدم يكون هو النسبة الحقيقية مش صفر
+  const inView = useInView(ref, { once: true, amount: 0.3 });
   const reduceMotion = useReducedMotion();
   const patternId = `hatch-${useId().replace(/:/g, "")}`;
 
@@ -160,14 +161,14 @@ function Chart({
   return (
     <LazyMotion features={domAnimation}>
       {/* الموبايل: الدايرة تحت الأعمدة. من md وطالع: جنب بعض 3/4 و 1/4 */}
-      <div dir="rtl" className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-4">
+      <div dir="rtl" ref={ref} className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-4">
         <section className={`${CARD} md:col-span-3`} aria-label={title}>
           <h3 className="break-words text-base font-bold leading-7 text-ink sm:text-lg">
             {title}
           </h3>
           <p className="mt-1 text-xs leading-5 text-ink-muted">{description}</p>
 
-          <div ref={ref} className="overflow-x-auto pt-3">
+          <div className="overflow-x-auto pt-3">
             <div
               style={{
                 position: "relative",

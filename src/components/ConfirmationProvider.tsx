@@ -9,6 +9,9 @@ import {
 } from "react"
 
 import { AlertTriangle, Info, LoaderCircle, ShieldAlert, X } from "lucide-react"
+import { createPortal } from "react-dom"
+
+import { useTopmostOverlay } from "../hooks/useDialogFocus"
 
 export type ConfirmationVariant = "danger" | "warning" | "info" | "primary"
 
@@ -253,6 +256,9 @@ export function ConfirmationProvider({ children }: { children: ReactNode }) {
     }
   }, [activeRequest, isClosing, isLoading, settle])
 
+  // The dialogs underneath must leave Tab and Escape to this one.
+  useTopmostOverlay(activeRequest !== null)
+
   async function handleConfirm() {
     if (!activeRequest || isLoading) return
 
@@ -292,11 +298,17 @@ export function ConfirmationProvider({ children }: { children: ReactNode }) {
   return (
     <ConfirmationContext.Provider value={confirm}>
       <div inert={Boolean(activeRequest)}>{children}</div>
-      {activeRequest && (
-        <div
-          className={`confirmation-backdrop fixed inset-0 z-[var(--layer-confirmation)] flex items-center justify-center overflow-y-auto bg-slate-950/45 p-4 backdrop-blur-md ${
-            isClosing ? "confirmation-exit" : ""
-          }`}
+      {/* Rendered at the body like the other dialogs: one that was opened from
+          inside a dialog has the app marked inert around it, and a confirmation
+          inside that would be inert too. The marker tells the focus hook to
+          leave this backdrop alone. */}
+      {activeRequest &&
+        createPortal(
+          <div
+            data-dialog-backdrop
+            className={`confirmation-backdrop fixed inset-0 z-[var(--layer-confirmation)] flex items-center justify-center overflow-y-auto bg-slate-950/45 p-4 backdrop-blur-md ${
+              isClosing ? "confirmation-exit" : ""
+            }`}
           onMouseDown={(event) => {
             if (event.target === event.currentTarget && !isClosing)
               settle(false)
@@ -376,8 +388,9 @@ export function ConfirmationProvider({ children }: { children: ReactNode }) {
               </div>
             </div>
           </section>
-        </div>
-      )}
+        </div>,
+        document.body,
+        )}
     </ConfirmationContext.Provider>
   )
 }

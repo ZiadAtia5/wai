@@ -8,7 +8,7 @@ import {
 
 import { ImagePlus, LoaderCircle, Trash2, Upload } from "lucide-react"
 
-import { adminApi, studentsApi, teachersApi } from "../../api/endpoints"
+import { adminApi, teachersApi } from "../../api/endpoints"
 
 import { useConfirmation } from "../ConfirmationProvider"
 
@@ -16,7 +16,9 @@ import PersonAvatar from "../PersonAvatar"
 
 import ImageCropDialog from "../ImageCropDialog"
 
-type ProfileRole = "student" | "teacher" | "admin"
+// Profile pictures belong to admins and teachers only; a student has no picture
+// editor and no route to store one.
+type ProfileRole = "teacher" | "admin"
 
 function responseImageUrl(value: unknown): string | null {
   let current = value
@@ -178,9 +180,7 @@ export default function ProfileImageEditor({
       const response =
         role === "admin"
           ? await adminApi.uploadProfileImage(file)
-          : role === "teacher"
-            ? await teachersApi.uploadProfileImage(file)
-            : await studentsApi.uploadProfileImage(file)
+          : await teachersApi.uploadProfileImage(file)
 
       const returnedUrl = responseImageUrl(response)
 
@@ -231,8 +231,7 @@ export default function ProfileImageEditor({
 
       onConfirm: async () => {
         if (role === "admin") await adminApi.deleteProfileImage()
-        else if (role === "teacher") await teachersApi.deleteProfileImage()
-        else await studentsApi.deleteProfileImage()
+        else await teachersApi.deleteProfileImage()
       },
     })
 

@@ -184,11 +184,6 @@ export const studentsApi = {
 
   updateMe: (body: ApiObject) => put<unknown>("/students/me", body),
 
-  uploadProfileImage: (file: File) =>
-    upload<unknown>("/students/me/profile-image", file),
-
-  deleteProfileImage: () => del<unknown>("/students/me/profile-image"),
-
   list: (query: PageQuery = {}) =>
     get<unknown>(`/students${queryString(query)}`),
 
@@ -348,7 +343,8 @@ export const teachersApi = {
     } catch (cause) {
       if (
         cause instanceof ApiError &&
-        [404, 405, 501].includes(cause.status ?? 0)
+        // 400 = direct upload disabled (Storage:Provider=Local) => fall back to the multipart endpoint too.
+        [400, 404, 405, 501].includes(cause.status ?? 0)
       ) {
         return directUpload()
       }

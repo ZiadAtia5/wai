@@ -240,6 +240,10 @@ export function uploadToSignedUrl(
 }
 
 export function resolveApiImageUrl(path: string, width = 1280): string {
+  // A record without a picture carries an empty path. Resolving it would ask the
+  // API root for an image, fail, and only then show the caller's fallback.
+  if (!path.trim()) return "";
+
   const resolvedUrl = resolveApiAssetUrl(path)
 
   try {

@@ -52,6 +52,15 @@ export default function PageTransition({
 
     if (!page) return
 
+    // A page that opens with a dialog, or a form that focuses its first field
+    // on mount, has already put the focus where it belongs; moving it to the
+    // page heading would take it out of that dialog.
+    const focusTaken = () => {
+      const active = document.activeElement
+
+      return active instanceof HTMLElement && active !== page && page.contains(active)
+    }
+
     const focusHeading = () => {
       const heading = page.querySelector<HTMLElement>("h1")
 
@@ -64,13 +73,15 @@ export default function PageTransition({
       return true
     }
 
+    if (focusTaken()) return
+
     if (!focusHeading()) {
       page.tabIndex = -1
 
       page.focus({ preventScroll: true })
 
       const observer = new MutationObserver(() => {
-        if (focusHeading()) observer.disconnect()
+        if (focusTaken() || focusHeading()) observer.disconnect()
       })
 
       observer.observe(page, { childList: true, subtree: true })

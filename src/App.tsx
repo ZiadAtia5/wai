@@ -21,6 +21,7 @@ import { clearPendingEnrollments } from "./utils/pendingEnrollments"
 import type { NavigateFn, NavigateParams, View } from "./types"
 
 import PublicNavbar from "./components/layout/PublicNavbar"
+import NotFoundPage from "./pages/NotFoundPage"
 
 import PlatformFooter from "./components/layout/PlatformFooter"
 
@@ -469,7 +470,7 @@ function AppLayout() {
                       }
                     />
 
-                    <Route path="*" element={<Navigate to="/" replace />} />
+                    <Route path="*" element={<NotFoundPage />} />
                   </Routes>
                 </Suspense>
                 {route.view !== "dashboard" && route.view !== "teacher:application" && <PlatformFooter navigate={navigate} />}

@@ -31,6 +31,8 @@ import { getAuthToken } from "../../api/client"
 
 import type { NavigateFn, View } from "../../types"
 
+import { useDialogFocus } from "../../hooks/useDialogFocus";
+
 import NuwaLogo from "../NuwaLogo"
 
 interface PublicNavbarProps {
@@ -193,22 +195,10 @@ export default function PublicNavbar({
     return () => window.removeEventListener("scroll", updateScrollState)
   }, [])
 
-  useEffect(() => {
-    if (!mobileOpen) return
+  const drawerRef = useRef<HTMLElement>(null)
 
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setMobileOpen(false)
-    }
-
-    const previousOverflow = document.body.style.overflow
-    document.body.style.overflow = "hidden"
-    window.addEventListener("keydown", closeOnEscape)
-
-    return () => {
-      document.body.style.overflow = previousOverflow
-      window.removeEventListener("keydown", closeOnEscape)
-    }
-  }, [mobileOpen])
+  // The drawer behaves like a dialog: focus moves in, Tab stays inside, Escape closes.
+  useDialogFocus(drawerRef, mobileOpen, () => setMobileOpen(false))
 
   useEffect(() => {
     const desktop = window.matchMedia("(min-width: 1024px)")
@@ -390,6 +380,7 @@ export default function PublicNavbar({
               key="overlay"
               type="button"
               aria-label="إغلاق القائمة"
+              data-dialog-backdrop="true"
               onClick={() => setMobileOpen(false)}
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
@@ -399,6 +390,8 @@ export default function PublicNavbar({
             />
 
             <motion.aside
+              ref={drawerRef}
+              tabIndex={-1}
               key="sidebar"
               id="public-sidebar"
               role="dialog"
