@@ -36,6 +36,7 @@ import { useApiQuery } from "../hooks/useApiQuery";
 
 import type { NavigateFn } from "../types";
 import { LIST_PAGE_SIZE } from "../utils/pagination";
+import { countLabel, describedCount, nounForms } from "../utils/format";
 
 type PublicRecord = Record<string, unknown>;
 
@@ -570,7 +571,7 @@ export default function TeacherPlatformPage({
                   className="text-nuwa-base"
                   aria-hidden="true"
                 />
-                {data.totalCourses.toLocaleString("ar-EG")} دورات
+                {countLabel(data.totalCourses, nounForms.course)}
               </span>
             )}
           </div>
@@ -624,7 +625,12 @@ export default function TeacherPlatformPage({
                       footer={
                         moduleCount > 0 ? (
                           <p className="mt-3 text-xs font-semibold text-ink-muted">
-                            {moduleCount.toLocaleString("ar-EG")} وحدات تعليمية
+                            {describedCount(moduleCount, nounForms.module, {
+                              one: "تعليمية",
+                              two: "تعليميتان",
+                              few: "تعليمية",
+                              many: "تعليمية",
+                            })}
                           </p>
                         ) : undefined
                       }

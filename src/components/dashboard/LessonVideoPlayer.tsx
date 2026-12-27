@@ -73,13 +73,25 @@ function streamtapeEmbedUrl(value: unknown): string | null {
   }
 }
 
+// Loopback hosts are a secure context for browsers, and an address that
+// shares the origin of the page cannot be a downgrade of it. Anything else
+// must be served over https.
+function isInsecureMediaAllowed(url: URL): boolean {
+  if (url.protocol !== "http:") return false
+
+  return (
+    ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) ||
+    url.origin === window.location.origin
+  )
+}
+
 function safeMediaUrl(value: unknown): string | null {
   if (typeof value !== "string" || !value.trim()) return null
 
   try {
     const url = new URL(resolveApiAssetUrl(value))
 
-    if (url.protocol !== "https:") return null
+    if (url.protocol !== "https:" && !isInsecureMediaAllowed(url)) return null
 
     if (url.username || url.password) return null
 

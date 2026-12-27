@@ -37,7 +37,8 @@ import CourseCard from "../CourseCard"
 
 import { useCourseDetails } from "../../hooks/useCourseDetails"
 
-import { countLabel, formatCount, formatPercent, nounForms } from "../../utils/format"
+import { countLabel, formatCount, formatPercent, nounForms, partOfLabel } from "../../utils/format"
+import { fieldLabel } from "../../utils/fieldLabels";
 
 import CoursePagination from "../CoursePagination"
 
@@ -60,6 +61,7 @@ import TeacherCourseContent from "./TeacherCourseContent"
 import LessonVideoPlayer, { youtubeVideoId } from "./LessonVideoPlayer"
 
 import { useConfirmation } from "../ConfirmationProvider"
+import { useDialogFocus } from "../../hooks/useDialogFocus";
 
 import { AnimatedBar, AnimatedNumber } from "./DashboardMotion"
 
@@ -873,6 +875,7 @@ function questionsLabel(count: number): string {
 
 function allowsMultipleAnswers(question: RecordValue): boolean {
   if (
+    Number(question.type) === 1 || // QuestionType enum: 1 = multiple answers
     question.allowMultipleAnswers === true ||
     question.isMultiple === true ||
     question.multipleAnswers === true ||
@@ -1255,27 +1258,23 @@ export default function RoleForms({
     editingCourse || contentCourseId || coverCourseId,
   )
 
-  useEffect(() => {
-    if (!courseDialogOpen) return
+  const courseDialogRef = useRef<HTMLElement>(null)
+  const courseDialogCloseRef = useRef<HTMLButtonElement>(null)
 
-    const previousOverflow = document.body.style.overflow
+  const closeCourseDialog = () => {
+    setEditingCourse(null)
+    setContentCourseId(null)
+    setCoverCourseId(null)
+  }
 
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setEditingCourse(null)
-        setContentCourseId(null)
-        setCoverCourseId(null)
-      }
-    }
-
-    document.body.style.overflow = "hidden"
-    window.addEventListener("keydown", handleKeyDown)
-
-    return () => {
-      document.body.style.overflow = previousOverflow
-      window.removeEventListener("keydown", handleKeyDown)
-    }
-  }, [courseDialogOpen])
+  // The course dialog takes the focus, keeps Tab inside and closes on Escape. A
+  // dialog opened from it (the quiz editor, the image cropper) is dealt with first.
+  useDialogFocus(
+    courseDialogRef,
+    courseDialogOpen,
+    closeCourseDialog,
+    courseDialogCloseRef,
+  )
 
   const [progressCourse, setProgressCourse] = useState<string | null>(null)
 
@@ -1610,7 +1609,7 @@ export default function RoleForms({
 
     if (!selectedSubjectId) {
       onFeedback(
-        "Ø§Ø®ØªØ± Ø§Ù„Ù…Ø§Ø¯Ø© Ø£Ùˆ Ø£Ø¶ÙÙ‡Ø§ Ù‚Ø¨Ù„ Ø¥Ù†Ø´Ø§Ø¡ Ø§Ù„Ø¯ÙˆØ±Ø©.",
+        "اختر المادة أو أضفها قبل إنشاء الدورة.",
       )
 
       return
@@ -1676,7 +1675,7 @@ export default function RoleForms({
       setAddingSubject(false)
 
       onFeedback(
-        "Ø§Ù„Ù…Ø§Ø¯Ø© Ù…ÙˆØ¬ÙˆØ¯Ø© Ø¨Ø§Ù„ÙØ¹Ù„ØŒ ØªÙ… Ø§Ø®ØªÙŠØ§Ø±Ù‡Ø§.",
+        "المادة موجودة بالفعل، تم اختيارها.",
       )
 
       return
@@ -1840,7 +1839,12 @@ export default function RoleForms({
     }
 
     const saved = await mutate(
-      () => adminApi.updateMe({ name }),
+      async () => {
+        // The API updates the whole profile (fullName + email are both required), so the mail is read first.
+        const me = (await adminApi.me()) as unknown as { email?: string }
+        if (!me?.email) throw new Error("تعذر جلب بيانات الحساب، حاول مرة أخرى.")
+        return adminApi.updateMe({ fullName: name, email: me.email } as never)
+      },
 
       "تم تحديث اسم الحساب.",
     )
@@ -3245,6 +3249,8 @@ export default function RoleForms({
                         }}
                       >
                         <section
+                          ref={courseDialogRef}
+                          tabIndex={-1}
                           role="dialog"
                           aria-modal="true"
                           aria-labelledby={`teacher-course-dialog-${id}`}
@@ -3258,9 +3264,10 @@ export default function RoleForms({
                               <p className="mt-1 truncate text-xs text-ink-muted">{String(course.title ?? `دورة ${id}`)}</p>
                             </div>
                             <button
+                              ref={courseDialogCloseRef}
                               type="button"
                               aria-label="إغلاق"
-                              onClick={() => { setEditingCourse(null); setContentCourseId(null); setCoverCourseId(null) }}
+                              onClick={closeCourseDialog}
                               className="grid size-10 shrink-0 place-items-center rounded-xl border border-stroke bg-white text-ink-muted transition hover:bg-canvas hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-nuwa-base"
                             >
                               <X size={18} />
@@ -3521,8 +3528,8 @@ export default function RoleForms({
                 </span>
                 <h3 className="mt-1 text-lg font-bold text-ink">تقدم الدورة</h3>
                 <p className="mt-1 text-sm text-ink-muted">
-                  {String(completedLessonCount)} من {String(totalLessonCount)}{" "}
-                  درس · {Math.round(safeProgressPercent)}% مكتمل
+                  {partOfLabel(completedLessonCount, totalLessonCount, nounForms.lesson)}{" "}
+                  · {Math.round(safeProgressPercent)}% مكتمل
                 </p>
               </div>
               <button
@@ -3652,7 +3659,7 @@ export default function RoleForms({
                                     lesson.title ??
                                       lesson.lessonTitle ??
                                       lesson.name ??
-                                      `Ø§Ù„Ø¯Ø±Ø³ ${lessonId}`,
+                                      `الدرس ${lessonId}`,
                                   ),
                                 )
                               }
@@ -4197,6 +4204,9 @@ export default function RoleForms({
         window.sessionStorage.getItem("eduhub.auth.image") ||
         "")
 
+    // The account's own address, as GET /admin/me returns it; a cached profile has none to show.
+    const adminEmail = String(record.email ?? "").trim() || "غير مضاف"
+
     return (
       <section className="mb-5 overflow-hidden rounded-3xl border border-emerald-900/10 bg-white shadow-[0_18px_55px_-35px_rgba(12,68,43,0.35)]">
         <div className="relative isolate overflow-hidden bg-gradient-to-l from-[#0b3b25] via-[#176b43] to-[#25845a] px-4 py-6 text-white sm:px-9 sm:py-8">
@@ -4240,7 +4250,7 @@ export default function RoleForms({
             </button>
           </div>
         </div>
-        <div className="grid min-w-0 gap-3 p-4 sm:grid-cols-2 sm:p-7">
+        <div className="grid min-w-0 gap-3 p-4 sm:grid-cols-3 sm:p-7">
           <div className="rounded-2xl bg-[#f3f8f5] p-4">
             <p className="text-xs font-medium text-ink-muted">الاسم الظاهر</p>
             <p className="mt-1 font-semibold text-ink">{adminName}</p>
@@ -4248,6 +4258,12 @@ export default function RoleForms({
           <div className="rounded-2xl bg-[#f3f8f5] p-4">
             <p className="text-xs font-medium text-ink-muted">نوع الحساب</p>
             <p className="mt-1 font-semibold text-ink">مدير النظام</p>
+          </div>
+          <div className="rounded-2xl bg-[#f3f8f5] p-4">
+            <p className="text-xs font-medium text-ink-muted">البريد الإلكتروني</p>
+            <p className="mt-1 break-words text-right font-semibold text-ink" dir="ltr">
+              {adminEmail}
+            </p>
           </div>
         </div>
         {editingAdminName && (
@@ -4340,7 +4356,8 @@ export default function RoleForms({
         "حسابي",
     )
 
-    const profileImage = profileImageOverride ?? profileImageSource(record)
+    // Students have no profile picture at all, so nothing on their record is ever shown as one.
+    const profileImage = isTeacher ? (profileImageOverride ?? profileImageSource(record)) : ""
 
     return (
       <div className="mb-5 grid gap-4">
@@ -4448,7 +4465,7 @@ export default function RoleForms({
 
                   .map(([key, value]) => (
                     <div key={key} className="rounded-lg bg-canvas p-3">
-                      <p className="text-xs text-ink-muted">{key}</p>
+                      <p className="text-xs text-ink-muted">{fieldLabel(key)}</p>
                       <p className="mt-1 text-lg font-bold text-ink">
                         {String(value)}
                       </p>

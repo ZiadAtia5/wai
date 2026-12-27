@@ -20,6 +20,7 @@ import {
 import { ApiError, resolveApiAssetUrl } from "../../api/client"
 
 import { useConfirmation } from "../ConfirmationProvider"
+import { useDialogFocus } from "../../hooks/useDialogFocus";
 
 import { QUESTION_TYPE_OPTIONS, questionTypeLabel } from "../../utils/questionTypes"
 
@@ -30,6 +31,7 @@ import { Skeleton, SkeletonButton, SkeletonText } from "../Skeleton"
 import LessonVideoPlayer, { youtubeVideoId } from "./LessonVideoPlayer"
 
 import FileUploadField from "./FileUploadField"
+import { countLabel, nounForms } from "../../utils/format"
 
 type DataRecord = Record<string, unknown>
 
@@ -48,7 +50,7 @@ function records(value: unknown): DataRecord[] {
 function isVideoFile(file: File): boolean {
   return (
     file.type.toLowerCase().startsWith("video/") ||
-    /\.(mp4|m4v|webm|mov|avi|mkv)$/i.test(file.name)
+    /\\.(mp4|m4v|webm|mov)$/i.test(file.name)
   )
 }
 
@@ -171,6 +173,7 @@ export default function TeacherCourseContent({
   const [quizError, setQuizError] = useState("")
 
   const [quizModalOpen, setQuizModalOpen] = useState(false)
+  const quizDialogRef = useRef<HTMLElement>(null)
 
   const [quizPreview, setQuizPreview] = useState<DataRecord | null>(null)
 
@@ -477,27 +480,20 @@ export default function TeacherCourseContent({
     await openQuiz(lessonId)
   }
 
+  useDialogFocus(quizDialogRef, quizModalOpen, () => setQuizModalOpen(false))
+
+  // Unsaved quiz edits are confirmed before the tab is closed or reloaded.
   useEffect(() => {
-    if (!quizModalOpen && !quizDirty) return
-    const previousOverflow = document.body.style.overflow
-    if (quizModalOpen) document.body.style.overflow = "hidden"
-    function onKeyDown(event: KeyboardEvent) {
-      if (quizModalOpen && event.key === "Escape") setQuizModalOpen(false)
+    if (!quizDirty) return
+
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault()
+      event.returnValue = ""
     }
-    function onBeforeUnload(event: BeforeUnloadEvent) {
-      if (quizDirty) {
-        event.preventDefault()
-        event.returnValue = ""
-      }
-    }
-    window.addEventListener("keydown", onKeyDown)
+
     window.addEventListener("beforeunload", onBeforeUnload)
-    return () => {
-      if (quizModalOpen) document.body.style.overflow = previousOverflow
-      window.removeEventListener("keydown", onKeyDown)
-      window.removeEventListener("beforeunload", onBeforeUnload)
-    }
-  }, [quizModalOpen, quizDirty])
+    return () => window.removeEventListener("beforeunload", onBeforeUnload)
+  }, [quizDirty])
 
   async function createQuiz(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -1184,7 +1180,9 @@ export default function TeacherCourseContent({
         <h3 className="min-w-0 break-words text-base font-bold text-ink">
           محتوى: {String(course.title ?? `الدورة ${courseId}`)}
         </h3>
-        <span className="text-xs text-ink-muted">{modules.length} وحدة</span>
+        <span className="text-xs text-ink-muted">
+          {countLabel(modules.length, nounForms.module)}
+        </span>
       </div>
       <details
         name="teacher-course-content"
@@ -1521,7 +1519,7 @@ export default function TeacherCourseContent({
                                       </div>
                                     </div>
                                     <span className="shrink-0 rounded-full bg-nuwa-soft px-2.5 py-1 text-xs font-bold text-nuwa-deep">
-                                      {resources.length} ملف
+                                      {countLabel(resources.length, nounForms.file)}
                                     </span>
                                   </header>
                                   <div className="grid gap-2 p-3 sm:grid-cols-2">
@@ -2028,6 +2026,8 @@ export default function TeacherCourseContent({
                                     }}
                                   >
                                     <section
+                                      ref={quizDialogRef}
+                                      tabIndex={-1}
                                       role="dialog"
                                       aria-modal="true"
                                       aria-label="إدارة الاختبار"
@@ -3328,7 +3328,7 @@ export default function TeacherCourseContent({
                           ) : (
                             <>
                               <FileText size={17} aria-hidden="true" />
-                              {quizLessonId === lessonId && quiz
+                              {lesson.hasQuiz === true || (quizLessonId === lessonId && quiz)
                                 ? "إدارة اختبار الدرس"
                                 : "إنشاء اختبار للدرس"}
                             </>

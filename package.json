@@ -8,6 +8,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
+    "mock": "node mock/mock-api.mjs",
+    "dev:mock": "node mock/dev.mjs",
     "typecheck": "tsc --noEmit --noUnusedLocals --noUnusedParameters",
     "format": "oxfmt src vite.config.ts index.html package.json tsconfig.json",
     "format:check": "oxfmt --check src vite.config.ts index.html package.json tsconfig.json"

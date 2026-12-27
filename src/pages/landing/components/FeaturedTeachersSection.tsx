@@ -9,8 +9,10 @@ import { resolveApiImageUrl } from "../../../api/client";
 import { getPublicTeachers } from "../../../api/catalog";
 
 import type { NavigateFn } from "../../../types";
+import { Link } from "react-router-dom";
 
 import { TeacherCardSkeleton } from "./LandingSkeletons";
+import { countLabel, nounForms } from "../../../utils/format";
 
 const TEACHERS_PER_PAGE = 3;
 
@@ -47,15 +49,7 @@ function teacherSpecialization(record: Record<string, unknown>): string {
     .join("، ");
 }
 
-function TeacherCard({
-  record,
-
-  navigate,
-}: {
-  record: Record<string, unknown>;
-
-  navigate: NavigateFn;
-}) {
+function TeacherCard({ record }: { record: Record<string, unknown> }) {
   const [imageFailed, setImageFailed] = useState(false);
 
   const id = record.id ?? record.teacherId;
@@ -112,10 +106,17 @@ function TeacherCard({
   );
 
   return (
-    <button
-      type="button"
-      disabled={id === undefined || id === null}
-      onClick={() => navigate("teacher:platform", { teacherId: String(id) })}
+    <Link
+      to={`/teachers/${encodeURIComponent(String(id ?? ""))}`}
+      aria-disabled={id === undefined || id === null}
+      style={
+        id === undefined || id === null
+          ? { pointerEvents: "none", opacity: 0.5 }
+          : undefined
+      }
+      onClick={(event) => {
+        if (id === undefined || id === null) event.preventDefault()
+      }}
       aria-label={`عرض ملف ${name}`}
       className="group relative flex min-h-[20rem] flex-col overflow-hidden rounded-2xl border border-stroke bg-surface text-start shadow-sm transition-[border-color,box-shadow] duration-300 hover:border-emerald-300/70 hover:shadow-[0_16px_36px_-24px_rgba(11,59,37,.35)] focus-visible:border-emerald-300/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-800 disabled:cursor-default sm:min-h-[26rem] sm:rounded-3xl"
     >
@@ -176,7 +177,7 @@ function TeacherCard({
 
       {record.courseCount !== undefined && (
         <span className="absolute right-2 top-10 z-10 rounded-full border border-white/25 bg-black/35 px-2 py-1 text-[10px] font-semibold text-white backdrop-blur sm:right-4 sm:top-14 sm:px-3 sm:py-1.5 sm:text-xs">
-          {String(record.courseCount)} دورة
+          {countLabel(record.courseCount, nounForms.course)}
         </span>
       )}
 
@@ -194,7 +195,7 @@ function TeacherCard({
           <ArrowLeft size={15} aria-hidden="true" />
         </span>
       </div>
-    </button>
+    </Link>
   );
 }
 
@@ -368,7 +369,6 @@ export default function FeaturedTeachersSection({
                   <TeacherCard
                     key={String(record.id ?? record.teacherId ?? index)}
                     record={record}
-                    navigate={navigate}
                   />
                 );
               })}

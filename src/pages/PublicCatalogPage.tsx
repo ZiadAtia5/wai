@@ -37,6 +37,9 @@ import { countLabel, nounForms, subjectLabel } from "../utils/format";
 import ApiQueryState from "../components/ApiQueryState";
 
 import { useConfirmation } from "../components/ConfirmationProvider";
+import { useDialogFocus } from "../hooks/useDialogFocus";
+import { Link } from "react-router-dom";
+import { fieldLabel } from "../utils/fieldLabels";
 
 import SearchBar from "../components/SearchBar";
 
@@ -77,6 +80,8 @@ import {
   readPendingEnrollments,
   rememberPendingEnrollment,
 } from "../utils/pendingEnrollments";
+
+import { fetchAllPages } from "../utils/pagination";
 
 interface PublicCatalogPageProps {
   title: string;
@@ -276,6 +281,30 @@ function unwrapApiResponse(value: unknown): unknown {
   return current;
 }
 
+/**
+ * The control laid over a card. Opening a course or a teacher page is navigation, so it is
+ * a real link that can be opened in a new tab or copied; expanding what is left of the
+ * details in place is a button.
+ */
+function CardOverlay({
+  href,
+  label,
+  onExpand,
+}: {
+  href: string | null;
+  label: string;
+  onExpand: () => void;
+}) {
+  const className =
+    "absolute inset-0 z-20 rounded-3xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-800";
+
+  if (href) return <Link to={href} aria-label={label} className={className} />;
+
+  return (
+    <button type="button" aria-label={label} onClick={onExpand} className={className} />
+  );
+}
+
 function scalarFields(record: Record<string, unknown>): [string, unknown][] {
   return Object.entries(record).filter(
     ([key, value]) =>
@@ -456,17 +485,10 @@ export default function PublicCatalogPage({
     setContactLoading(false);
   }
 
-  useEffect(() => {
-    if (!contactCourse) return;
+  const contactDialogRef = useRef<HTMLElement>(null);
 
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") closeEnrollmentContact();
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [contactCourse]);
+  // Focus moves in with the modal, Tab stays inside it and Escape closes it.
+  useDialogFocus(contactDialogRef, contactCourse != null, closeEnrollmentContact);
 
   const [searchInput, setSearchInput] = useState(
     () =>
@@ -528,14 +550,17 @@ export default function PublicCatalogPage({
     let active = true;
     setEnrollmentCheckFailed(false);
 
-    studentsApi
+    // The API caps pageSize at 50 and falls back to 10 above that, so "every enrolment" has to be read
+    // page by page; one page would leave the eleventh course on out of the count.
+    fetchAllPages(
+      (query) => studentsApi.enrollments(query),
+      {},
+      enrollmentRecords,
+    )
 
-      .enrollments({ page: 1, pageSize: 100 })
-
-      .then((response) => {
+      .then((items) => {
         if (!active) return;
 
-        const items = enrollmentRecords(response);
         const ids = items.flatMap((item) => {
           const courseId = enrollmentCourseId(item);
           return courseId ? [courseId] : [];
@@ -956,7 +981,7 @@ export default function PublicCatalogPage({
         try {
           const enrollmentResponse = await studentsApi.enrollments({
             page: 1,
-            pageSize: 100,
+            pageSize: 50, // backend caps pageSize at 50 (larger values are reset to 10)
           });
           const root = asRecord(enrollmentResponse);
           const nested = asRecord(root?.data);
@@ -1040,7 +1065,7 @@ export default function PublicCatalogPage({
       if (!requestId) {
         const response = await studentsApi.enrollments({
           page: 1,
-          pageSize: 100,
+            pageSize: 50, // backend caps pageSize at 50 (larger values are reset to 10)
         });
         requestId = pendingEnrollmentRequestId(response, courseId) ?? "";
       }
@@ -1513,8 +1538,9 @@ export default function PublicCatalogPage({
                       String(
                         detail.coverImageUrl ??
                           detail.thumbnailUrl ??
-                          detail.imageUrl,
-                      ),
+                          detail.imageUrl ??
+                          "",
+                      ).trim(),
                       1200,
                     )}
                     className="absolute inset-0 size-full object-cover opacity-30"
@@ -1645,7 +1671,7 @@ export default function PublicCatalogPage({
 
                   .map(([key, value]) => (
                     <div key={key}>
-                      <dt className="text-xs text-ink-muted">{key}</dt>
+                      <dt className="text-xs text-ink-muted">{fieldLabel(key)}</dt>
                       <dd
                         className={`mt-1 wrap-break-word text-sm text-ink ${
                           courseCatalog ? "rounded-xl bg-canvas p-3" : ""
@@ -1665,7 +1691,7 @@ export default function PublicCatalogPage({
                 <dl className="grid gap-3 border-t border-stroke p-4 sm:grid-cols-2 lg:grid-cols-3">
                   {detailFields.slice(6).map(([key, value]) => (
                     <div key={key} className="rounded-lg bg-white p-3">
-                      <dt className="text-xs text-ink-muted">{key}</dt>
+                      <dt className="text-xs text-ink-muted">{fieldLabel(key)}</dt>
                       <dd className="mt-1 break-words text-sm text-ink">
                         {displayValue(value)}
                       </dd>
@@ -1829,7 +1855,7 @@ export default function PublicCatalogPage({
 
                               .map(
                                 ([key, value]) =>
-                                  `${key}: ${displayValue(value)}`,
+                                  `${fieldLabel(key)}: ${displayValue(value)}`,
                               )
 
                               .join(" · ")}
@@ -2017,47 +2043,28 @@ export default function PublicCatalogPage({
                             personCards ? "min-h-[26rem]" : "min-h-80"
                           } border border-stroke bg-surface text-start shadow-sm transition-shadow duration-300 hover:border-emerald-300/60 hover:shadow-[0_24px_48px_-24px_rgba(11,59,37,.45)] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-800`}
                         >
-                          <button
-                            type="button"
-                            aria-label={
+                          <CardOverlay
+                            href={
+                              courseCatalog && navigate && courseIdentifier != null
+                                ? `/courses/${encodeURIComponent(String(courseIdentifier))}`
+                                : personCards &&
+                                    navigate &&
+                                    (record.id ?? record.teacherId) != null
+                                  ? `/teachers/${encodeURIComponent(
+                                      String(record.id ?? record.teacherId),
+                                    )}`
+                                  : null
+                            }
+                            label={
                               courseCatalog
                                 ? `${isApprovedCourse ? "متابعة التقدم" : "عرض تفاصيل الدورة"}: ${cardTitle}`
                                 : personCards
                                   ? `عرض ملف المعلم: ${cardTitle}`
                                   : `عرض التفاصيل: ${cardTitle}`
                             }
-                            onClick={() => {
-                              if (
-                                courseCatalog &&
-                                navigate &&
-                                courseIdentifier != null
-                              ) {
-                                navigate("public:course-detail", {
-                                  courseId: String(courseIdentifier),
-                                });
-
-                                return;
-                              }
-
-                              if (personCards) {
-                                const id = record.id ?? record.teacherId;
-
-                                if (
-                                  id !== undefined &&
-                                  id !== null &&
-                                  navigate
-                                ) {
-                                  navigate("teacher:platform", {
-                                    teacherId: String(id),
-                                  });
-
-                                  return;
-                                }
-                              }
-
+                            onExpand={() => {
                               void selectRecord(item);
                             }}
-                            className="absolute inset-0 z-20 rounded-3xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-800"
                           />
                           {/* ============ كارت الدورة ============ */}
                           {courseCatalog && (
@@ -2496,6 +2503,8 @@ export default function PublicCatalogPage({
             transition={{ duration: 0.18 }}
           >
             <motion.section
+              ref={contactDialogRef}
+              tabIndex={-1}
               role="dialog"
               aria-modal="true"
               aria-labelledby="course-contact-title"
